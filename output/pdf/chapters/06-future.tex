@@ -1,0 +1,28 @@
+\chapter{FUTURE SCOPE}
+\section{Evaluation Before Feature Expansion}
+The first priority is stronger evaluation of the existing scope. A larger, independently reviewed question set should include answerable, ambiguous, unsupported and emergency-related inputs, with explicit annotation criteria. Selected examples should be reviewed by qualified health professionals before making patient-facing claims. Performance should be stratified by question type rather than reduced to a single success rate.
+
+Future evaluation should check whether factual sentences follow from their cited passages, whether qualifications are omitted, and whether users understand the limitations. A unit-test pass or matching title does not establish these outcomes.
+
+\section{Corpus Coverage and Maintenance}
+A controlled expansion could improve coverage of common unanswered questions, provided each added source is reviewed for relevance, currency and permitted use. Source versioning and scheduled review metadata would make it possible to identify outdated material. Immutable source snapshots or a normalised message-to-chunk association could strengthen historical auditability when documents are replaced.
+
+Retrieval changes should be evaluated against both in-corpus misses and out-of-corpus false hits. Lowering the threshold solely to increase answer frequency could undermine the refusal boundary. A future corpus/model change should therefore include a held-out evaluation set and a review of the threshold, without silently weakening the project's existing safety requirement.
+
+\section{History and User Experience}
+History could reconstruct citation cards from persisted provenance and preserve the exact response type and emergency category. Streaming cancellation and session-switch behaviour would benefit from dedicated frontend integration tests. Accessibility evaluation should include keyboard navigation, focus states, screen-reader behaviour, text size, contrast and the visibility of important notices.
+
+If same-session model context is introduced, it should be a deliberate feature with clear limits. Earlier messages must remain untrusted input, and every new user message should still pass the emergency scanner before context assembly. The present project does not implement this feature. Cross-session memory remains outside the current scope.
+
+\section{Operational Hardening}
+Potential improvements include consistently framed infrastructure errors, clearer persistence rules for interrupted turns, checks that distinguish process liveness from complete readiness, and load tests covering concurrent streams. Observability should measure provider failures, refusal rates, retrieval latency and database errors while minimising exposure of user content.
+
+A production plan should define retention and deletion semantics, provider-data handling, access review, backup procedures and incident response. The current soft-delete operation hides sessions but does not erase their content. Changing this behaviour requires a documented policy rather than a cosmetic interface change.
+
+\section{Language and Geographic Coverage}
+The current scanner and corpus are primarily English-oriented, and fixed escalation messages are configured for India. Multilingual support would require translated or language-appropriate reference material, language-specific emergency tests, and evaluation of retrieval and generation in each supported language. Geographic expansion would require maintaining the correct local escalation information. Translating interface labels alone would not establish equivalent safety behaviour.
+
+\section{Research Extensions Outside the Current Scope}
+Re-ranking, alternative indexes and model comparisons are possible research extensions, subject to measured benefit. Multi-agent orchestration, organisational multi-tenancy and a mobile app remain outside the present scope.
+
+Future work should preserve the central architecture: recognised emergencies bypass retrieval and generation, and unsupported questions do not trigger a model answer. Any extension that alters those decisions needs explicit design review and regression evidence.

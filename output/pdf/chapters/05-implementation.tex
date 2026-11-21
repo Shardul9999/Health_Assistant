@@ -1,0 +1,87 @@
+\chapter{SYSTEM IMPLEMENTATION \& TESTING}
+\section{User Interface}
+The signed-out landing page explains the informational scope and provides sign-in access. After authentication, the application displays a responsive session sidebar, a chat window, and a standing disclaimer. Assistant responses use a dedicated presentation for source citations and provider/latency metadata. A recognised emergency uses a visually distinct banner with telephone links rather than an ordinary streamed message bubble.
+
+The following spaces are intentionally blank for screenshots captured from the student's instance. They are not simulated application screens. Each screenshot should demonstrate the named behaviour and exclude private messages, tokens, and personal account details.
+\screenshot{01-chat.png}{Authenticated chat interface with a grounded answer}{fig:screen-chat}
+\screenshot{02-sources.png}{Expanded source citations for a generated answer}{fig:screen-sources}
+\screenshot{03-emergency.png}{Fixed emergency escalation displayed as a banner}{fig:screen-emergency}
+\screenshot{04-refusal.png}{No-context refusal for an unsupported question}{fig:screen-refusal}
+
+\section{Technical Implementation Details}
+\subsection{Backend Pipeline and Session Lifetime}
+The API implements both a JSON response path and an SSE response path. Each begins with rate limiting and then resolves the session. A new session title is derived from the first line of the question, truncated to 60 characters. The new session is committed before its identifier is emitted, allowing the sidebar to fetch it while answer generation is still in progress.
+
+The streaming generator creates its own SQLAlchemy session. This avoids relying on a request-scoped dependency session whose lifetime may not match the streamed body. User and assistant message rows are normally committed at successful or fixed-response completion. A failed provider call can therefore leave the already committed session without the uncommitted turn. This is a known persistence limitation, not a guarantee that every attempted question is retained.
+
+Listing~\ref{lst:pipeline} summarises control flow. It is explanatory pseudocode; the full implementation additionally handles ownership, SSE framing, persistence and educational notices.
+\begin{lstlisting}[caption={Simplified request-control logic},label={lst:pipeline}]
+check_rate_limit(user_id)
+session = resolve_owned_session_or_create(user_id)
+assessment = assess_red_flags(question)
+if assessment.match:
+    return fixed_escalation(assessment.match.category)
+chunks = retrieve(question, top_k=5, threshold=0.65)
+if not chunks:
+    return fixed_no_context_response()
+messages = build_messages(question, chunks)
+answer = generate_with_eligible_fallback(messages)
+return answer_with_source_metadata(answer, chunks)
+\end{lstlisting}
+
+\subsection{Emergency Assessment}
+The scanner combines category-specific regular expressions with normalisation and limited contextual rules. Its behaviour is intentionally deterministic. Tests examine both direct matches and near-miss phrasing, including denials and hedges. Educational exemptions apply narrowly to condition nouns and never exempt self-harm. A broader natural-language understanding system is not implemented, so spelling errors, indirect phrasing, language variation and unrepresented emergency scenarios remain possible gaps.
+
+Fixed texts are maintained separately from patterns. They contain the project's configured India-oriented numbers, including 112, 108 and Tele-MANAS 14416, as appropriate to the category. This description records application behaviour; it is not an independent validation of service availability at every location or time.
+
+\subsection{Retrieval and Prompt Assembly}
+The retriever joins chunks to document metadata and orders by the pgvector cosine-distance operator. Threshold filtering occurs after top-k selection. The SQL query uses a bound query-vector parameter and returns content, provenance and similarity. The prompt builder then provides labelled source blocks, exact available titles and the delimited question.
+
+The configured primary model is \code{openai/gpt-oss-120b}; the fallback is \code{gemini-2.5-flash}. Groq uses low reasoning effort and an 8-second SDK timeout. Gemini disables thinking for this extractive task and uses a 12-second request timeout. These configured timeouts should not be interpreted as a guaranteed end-to-end upper bound across embedding, database operations and both providers.
+
+\subsection{Fallback and Streaming State}
+The provider wrapper classifies failures before deciding whether to try the fallback. Primary authentication errors, provider rate limits and eligible server or connection failures can trigger fallback. A non-transient failure before any token is emitted can stop without using the secondary provider. Mid-stream failure is handled differently because a partial answer has already reached the client.
+
+When fallback begins emitting, a provider-switch event instructs the frontend to clear the previous answer. The server clears its accumulated text too, so persisted content matches the replacement answer. If all applicable attempts fail, the UI receives an unavailable-service error. No seamless splicing of two providers' sentences is attempted.
+
+The frontend hook also guards against a session-state race. A new conversation learns its ID from the stream; this ID propagates through parent state. Without a dedicated reference identifying the in-flight session, the history-loading effect could interpret the update as a user-initiated switch and cancel the same stream. The current hook explicitly guards this case.
+
+\subsection{Rate Limiting and Error Handling}
+The Redis Lua script trims entries outside the time window, counts remaining requests, adds a unique request member when allowed, and sets expiry. Atomic execution avoids two requests both accepting the last available slot. The default window permits ten requests per 60 seconds per Clerk subject. A retry interval is derived from the oldest retained entry.
+
+The limiter fails open on handled Redis or operating-system errors, preserving availability at the expense of temporarily losing the rate cap. It runs before emergency assessment. These trade-offs need to remain visible when the system is evaluated. Controlled errors avoid returning provider stack traces and credentials to the browser, but not every possible infrastructure failure is currently translated into a structured SSE error.
+
+\subsection{History and Presentation}
+Session history is owner-scoped and ordered chronologically. Reloading a message restores its content, provider, latency and red-flag boolean. The client does not reconstruct citation cards from stored chunk IDs, and it does not restore the exact emergency category or the no-context UI marker. These are limitations of history presentation, even though the original message content remains stored.
+
+The generation function does not load previous turns into the prompt. This reduces the context sent to providers, but a follow-up question such as ``what about that?'' cannot be assumed to refer to an earlier message. The interface's conversational appearance should therefore not be used as evidence of contextual model memory.
+
+\section{Deployment and Operational Setup}
+Local infrastructure is defined by Docker Compose: PostgreSQL with pgvector and an ephemeral Redis instance. The API and Vite development server run separately. Alembic creates the relational schema and vector index. Ingestion must be performed against the intended database because licensed raw documents and processed source material are excluded from version control.
+
+The repository includes a backend Dockerfile and Render blueprint, plus Vercel SPA configuration for the frontend. The README records a deployment using Render, Vercel, Neon and Upstash. Hosted availability was not independently checked during report preparation. Deployment requires correct database and Redis protocol URLs, configured identity/model credentials, and the frontend origin in the API's CORS settings. The health endpoint reports dependency reachability but is not a full end-to-end readiness test.
+
+\section{Test Cases and Evidence}
+Testing separates deterministic unit behaviour from integration paths that require PostgreSQL, Redis or a populated corpus. The shared fixtures dispose connection pools between asynchronous tests to avoid connections tied to an earlier event loop. External-provider tests are marked \code{live} and should not be confused with ordinary local checks.
+
+{\small\setstretch{1.15}
+\begin{longtable}{L{0.9cm}L{3.2cm}L{5.0cm}L{3.8cm}}
+\caption{Test scenarios and the evidence available in the repository}\label{tab:testcases}\\
+\toprule ID & Scenario & Expected behaviour & Evidence source\\\midrule\endfirsthead
+\toprule ID & Scenario & Expected behaviour & Evidence source\\\midrule\endhead
+T1 & Direct emergency report & Fixed escalation; retrieval and generation not called & Red-flag and pipeline tests\\
+T2 & Clear denial versus uncertainty & Narrow denial can suppress; uncertainty does not suppress emergency match & Red-flag tests\\
+T3 & Educational condition question & Eligible exemption; fixed notice where applicable & Educational red-flag tests\\
+T4 & No accepted chunks & Fixed refusal; no generation call & Pipeline and retriever tests\\
+T5 & Accepted reference context & Prompt includes chunk text and available source titles & Pipeline tests\\
+T6 & Prompt-like user instruction & User input remains within untrusted delimiters & Pipeline tests\\
+T7 & Partial primary failure & Fallback restart signal; replacement answer & Fallback tests\\
+T8 & Foreign/deleted session & No access through owner-scoped queries & Auth and ownership tests\\
+T9 & Limit exceeded & Denied request and retry interval & Rate-limit tests\\
+T10 & UTF-8/frame split in stream & Correct incremental decoding and event reconstruction & SSE parser tests\\
+T11 & Source block page or MHTML & Valid extraction or diagnostic failure & Extraction tests\\
+T12 & Heading and paragraph boundaries & Controlled chunk sizes and overlap & Chunker tests\\\bottomrule
+\end{longtable}
+}
+
+Chapter 7 distinguishes executed checks from test coverage documented in source.

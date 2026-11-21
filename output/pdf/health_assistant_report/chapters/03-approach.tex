@@ -1,0 +1,69 @@
+\chapter{APPROACH USED}
+\section{Approach}
+The implementation reviewed in the project repository \cite{project} follows a modular full-stack approach with explicit safety decisions at the API boundary. The frontend manages user interaction, the backend owns the request pipeline, PostgreSQL stores corpus and conversation records, and Redis stores short-lived request counters. Hosted services provide identity, embeddings, and text generation. This separation keeps application policy in inspectable code rather than distributing it across model instructions alone.
+
+Implementation was organised around a working vertical path: authentication and infrastructure, corpus ingestion and retrieval, safety handling and generation, followed by interface integration, deployment configuration, and evaluation. Repository history records later refinements including browser-saved source extraction, provider authentication-error fallback, and responsive sidebar controls. The report describes the resulting implementation rather than presenting the original plan as proof that every planned item was completed.
+
+\section{Technologies Used}
+\begin{table}[H]\centering\small
+\caption{Implemented technology stack}\label{tab:stack}
+\begin{tabularx}{\textwidth}{L{2.5cm}L{3.6cm}X}\toprule
+Layer & Technology & Role\\\midrule
+Interface & React 18, TypeScript, Vite & Component-based SPA and typed client contracts\\
+Styling & Tailwind CSS & Responsive layout and status presentation\\
+API & Python, FastAPI & Request validation, async orchestration and streaming\\
+Persistence & PostgreSQL 16, SQLAlchemy, Alembic & Corpus metadata, messages, sessions and migrations\\
+Vector search & pgvector, HNSW & Cosine-distance retrieval over 768-dimensional vectors\\
+Rate limiting & Redis 7, Lua & Atomic sliding-window counters\\
+Identity & Clerk, RS256 JWTs & User authentication and ownership identity\\
+Embedding & Gemini embedding API & Document and query representations\\
+Generation & Groq, Gemini & Primary and fallback language-model services\\
+Extraction & Trafilatura, PyMuPDF, MIME parser & HTML, PDF and MHTML processing\\
+Tokenisation & tiktoken & Chunk size and overlap accounting\\
+Testing & pytest, Vitest & Backend checks and SSE parser tests\\
+Deployment & Docker, Render, Vercel & Local infrastructure and hosted application configuration\\\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Corpus Preparation}
+The corpus is defined by a manifest rather than arbitrary user uploads. Each entry has an identifier, title, organisation, licence label, URL, category, priority, and sourcing note. The current manifest contains 20 WHO entries, 12 NHS entries, eight CDC entries, and ten entries from NIH institutes. The recorded benchmark used 50 ingested documents; the manifest count alone does not prove the contents of any currently running database.
+
+The repository documents a sourcing policy in \code{data/CORPUS_NOTES.md}. It excludes MedlinePlus material because of the project's interpretation of third-party licensing restrictions and records conditions for using the selected sources. This is a documented project policy, not a blanket claim that all content published by those organisations can be reused without restrictions. Source-specific permissions and attribution must be checked when expanding or redistributing the corpus.
+
+Documents are fetched when permitted or saved manually when automated access is blocked. The extraction module accepts HTML, MHTML, PDF, and plain text. It detects common access-denied or block pages so that an HTML response is not mistaken for a health article. Cleaning removes extraction artefacts; heading-aware chunking targets 400--600 tokens with approximately 80 tokens of overlap. The content hash avoids repeating ingestion when cleaned text has not changed.
+
+\section{Embedding and Retrieval Method}
+The embedding configuration uses \code{gemini-embedding-001} with 768 output dimensions. Documents use the \code{RETRIEVAL_DOCUMENT} task type and questions use \code{RETRIEVAL_QUERY}. Both paths share the same model wrapper, and returned vectors are normalised to unit length. The database schema and index must remain consistent with the embedding dimension.
+
+For a query vector $q$ and document-chunk vector $c$, cosine similarity is
+\begin{equation}
+s(q,c)=\frac{q\cdot c}{\lVert q\rVert\lVert c\rVert}.
+\end{equation}
+The database ranks chunks by cosine distance $d(q,c)=1-s(q,c)$. The application requests the top five and retains only results satisfying $s(q,c)\geq 0.65$. Cosine similarity is scale-invariant; normalisation preserves a consistent representation but is not itself proof that the chosen threshold is clinically meaningful. The threshold is an application default and must be evaluated against the corpus and embedding model.
+
+If the accepted set is empty, the backend returns the predetermined no-context response. It does not ask the model to answer from general knowledge. If passages survive, their content and source titles are included in the prompt. There is no cross-encoder re-ranking stage and no web search during a chat request.
+
+\section{Safety and Generation Method}
+The emergency scanner normalises text and searches patterns in nine categories: cardiac, breathing, stroke, bleeding, head injury, consciousness, anaphylaxis, seizure, and self-harm. Category order determines the first matching response. The scanner differentiates narrow denials from uncertainty: a clear denial can suppress a match, while a hedge such as uncertainty about chest pain should not do so.
+
+An educational opener without a personal report can exempt selected condition-name matches. This exemption never applies to self-harm. For selected emergency-related educational topics, a fixed notice is appended to the eventual generated or no-context answer. Thus, a general educational question and a personal report can take different paths without delegating that distinction to the model.
+
+The generation prompt instructs the model to use the supplied context, cite exact source titles, avoid diagnosis and treatment directions, and treat the delimited user message as untrusted data. Groq is primary and Gemini is the fallback for eligible failures. If the primary emits partial text and then fails, both server and client discard that partial answer when the provider-switch event occurs. The fallback starts a new answer using the original prompt and context.
+
+\section{Workflow}
+\reportfigure{workflow.pdf}{Request workflow with deterministic early exits}{1}{fig:workflow}
+Figure~\ref{fig:workflow} distinguishes the two fixed-response paths from generation. Rate limiting runs before the scanner. Consequently, an over-limit request is rejected before its content is assessed. The emergency branch also depends on authentication and database operations; avoiding model inference does not make it independent of all infrastructure.
+
+\section{Feasibility and Development Constraints}
+\begin{table}[H]\centering\small
+\caption{Feasibility assessment of the current prototype}\label{tab:feasibility}
+\begin{tabularx}{\textwidth}{L{2.4cm}X}\toprule
+Dimension & Assessment\\\midrule
+Technical & The repository integrates the required components and includes tests and deployment configuration. Provider and infrastructure failures remain operational dependencies.\\
+Economic & Open-source infrastructure reduces local software cost. External model, identity and hosting services may have quotas or charges; no verified project cost total is available.\\
+Operational & Browser interaction and citation display support a demonstrable workflow. User acceptance and accessibility have not been measured.\\
+Legal and ethical & Source licensing notes and explicit non-diagnostic scope are documented. Formal privacy, regulatory and clinical reviews are not claimed.\\
+Schedule & A bounded corpus and single-service design limit implementation scope. Administrative milestone and submission details must be confirmed by the student.\\\bottomrule
+\end{tabularx}
+\end{table}
+The design favours a small, inspectable implementation over an orchestration framework. This helps connect requirements to code and tests, while leaving advanced retrieval, multilingual support, and broader evaluation as future work.

@@ -1,0 +1,133 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1160" width="1024" height="1160">
+  <defs>
+    <filter id="card-shadow" x="-5%" y="-3%" width="110%" height="108%" filterUnits="userSpaceOnUse">
+      <feDropShadow dx="0" dy="6" stdDeviation="14" flood-color="#0f172a" flood-opacity="0.10" />
+    </filter>
+    <filter id="box-shadow" x="-2%" y="-5%" width="104%" height="115%" filterUnits="userSpaceOnUse">
+      <feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#1e293b" flood-opacity="0.10" />
+    </filter>
+    <linearGradient id="bg-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#f9fbfe" />
+      <stop offset="100%" stop-color="#eaf0f6" />
+    </linearGradient>
+  </defs>
+
+  <style>
+    .title { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; font-size: 29px; font-weight: 800; fill: #1c3d5a; letter-spacing: 0.8px; text-anchor: middle; }
+    .stage-hdr { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; font-size: 15px; font-weight: 700; fill: #ffffff; letter-spacing: 0.8px; text-anchor: middle; }
+    .stage-desc { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; font-size: 14px; font-weight: 500; fill: #13283f; text-anchor: middle; }
+  </style>
+
+  <!-- Outer Card -->
+  <rect x="36" y="24" width="952" height="1112" rx="22" fill="url(#bg-grad)" stroke="#cad6e2" stroke-width="1.5" filter="url(#card-shadow)" />
+
+  <!-- Main Title -->
+  <text class="title" x="512" y="72">SOFTWARE PROJECT DEVELOPMENT LIFECYCLE</text>
+
+  <!-- STAGE 1: REQUIREMENT ANALYSIS -->
+  <g filter="url(#box-shadow)">
+    <!-- Top Header Tab -->
+    <path d="M 88 104 L 936 104 Q 942 104 942 110 L 942 138 L 82 138 L 82 110 Q 82 104 88 104 Z" fill="#476685" />
+    <text class="stage-hdr" x="512" y="126">STAGE 1: REQUIREMENT ANALYSIS</text>
+
+    <!-- Bottom Description Box -->
+    <path d="M 82 138 L 942 138 L 942 176 Q 942 182 936 182 L 88 182 Q 82 182 82 176 Z" fill="#d0deeb" stroke="#b0c4d6" stroke-width="1" />
+    <text class="stage-desc" x="512" y="165">Stage 1: Define clinical safety invariants, 0.65 retrieval floor, and UN SDG 3 scope</text>
+  </g>
+  <!-- Arrow 1 -> 2 -->
+  <polygon points="502,188 522,188 512,202" fill="#476685" opacity="0.9" />
+  <!-- STAGE 2: SYSTEM DESIGN AND ARCHITECTURE -->
+  <g filter="url(#box-shadow)">
+    <!-- Top Header Tab -->
+    <path d="M 88 208 L 936 208 Q 942 208 942 214 L 942 242 L 82 242 L 82 214 Q 82 208 88 208 Z" fill="#476685" />
+    <text class="stage-hdr" x="512" y="230">STAGE 2: SYSTEM DESIGN AND ARCHITECTURE</text>
+
+    <!-- Bottom Description Box -->
+    <path d="M 82 242 L 942 242 L 942 280 Q 942 286 936 286 L 88 286 Q 82 286 82 280 Z" fill="#d0deeb" stroke="#b0c4d6" stroke-width="1" />
+    <text class="stage-desc" x="512" y="269">Stage 2: Design 4-step pipeline: rate limiter, red-flag scanner, pgvector RAG, &amp; dual LLM</text>
+  </g>
+  <!-- Arrow 2 -> 3 -->
+  <polygon points="502,292 522,292 512,306" fill="#476685" opacity="0.9" />
+  <!-- STAGE 3: DATABASE SCHEMA DESIGN -->
+  <g filter="url(#box-shadow)">
+    <!-- Top Header Tab -->
+    <path d="M 88 312 L 936 312 Q 942 312 942 318 L 942 346 L 82 346 L 82 318 Q 82 312 88 312 Z" fill="#476685" />
+    <text class="stage-hdr" x="512" y="334">STAGE 3: DATABASE SCHEMA DESIGN</text>
+
+    <!-- Bottom Description Box -->
+    <path d="M 82 346 L 942 346 L 942 384 Q 942 390 936 390 L 88 390 Q 82 390 82 384 Z" fill="#d0deeb" stroke="#b0c4d6" stroke-width="1" />
+    <text class="stage-desc" x="512" y="373">Stage 3: Model PostgreSQL schema for documents, sessions, audit logs, and 768-dim chunks</text>
+  </g>
+  <!-- Arrow 3 -> 4 -->
+  <polygon points="502,396 522,396 512,410" fill="#476685" opacity="0.9" />
+  <!-- STAGE 4: BACKEND API DEVELOPMENT -->
+  <g filter="url(#box-shadow)">
+    <!-- Top Header Tab -->
+    <path d="M 88 416 L 936 416 Q 942 416 942 422 L 942 450 L 82 450 L 82 422 Q 82 416 88 416 Z" fill="#476685" />
+    <text class="stage-hdr" x="512" y="438">STAGE 4: BACKEND API DEVELOPMENT</text>
+
+    <!-- Bottom Description Box -->
+    <path d="M 82 450 L 942 450 L 942 488 Q 942 494 936 494 L 88 494 Q 82 494 82 488 Z" fill="#d0deeb" stroke="#b0c4d6" stroke-width="1" />
+    <text class="stage-desc" x="512" y="477">Stage 4: Build FastAPI async core, semantic chunking, SSE streaming, and Clerk JWT auth</text>
+  </g>
+  <!-- Arrow 4 -> 5 -->
+  <polygon points="502,500 522,500 512,514" fill="#476685" opacity="0.9" />
+  <!-- STAGE 5: FRONTEND DEVELOPMENT -->
+  <g filter="url(#box-shadow)">
+    <!-- Top Header Tab -->
+    <path d="M 88 520 L 936 520 Q 942 520 942 526 L 942 554 L 82 554 L 82 526 Q 82 520 88 520 Z" fill="#476685" />
+    <text class="stage-hdr" x="512" y="542">STAGE 5: FRONTEND DEVELOPMENT</text>
+
+    <!-- Bottom Description Box -->
+    <path d="M 82 554 L 942 554 L 942 592 Q 942 598 936 598 L 88 598 Q 82 598 82 592 Z" fill="#d0deeb" stroke="#b0c4d6" stroke-width="1" />
+    <text class="stage-desc" x="512" y="581">Stage 5: Create React/TypeScript UI with streaming chat, emergency banner, and citations</text>
+  </g>
+  <!-- Arrow 5 -> 6 -->
+  <polygon points="502,604 522,604 512,618" fill="#476685" opacity="0.9" />
+  <!-- STAGE 6: MODULE INTEGRATION -->
+  <g filter="url(#box-shadow)">
+    <!-- Top Header Tab -->
+    <path d="M 88 624 L 936 624 Q 942 624 942 630 L 942 658 L 82 658 L 82 630 Q 82 624 88 624 Z" fill="#476685" />
+    <text class="stage-hdr" x="512" y="646">STAGE 6: MODULE INTEGRATION</text>
+
+    <!-- Bottom Description Box -->
+    <path d="M 82 658 L 942 658 L 942 696 Q 942 702 936 702 L 88 702 Q 82 702 82 696 Z" fill="#d0deeb" stroke="#b0c4d6" stroke-width="1" />
+    <text class="stage-desc" x="512" y="685">Stage 6: Integrate frontend SSE stream, Redis rate limiting, and Groq-to-Gemini fallback</text>
+  </g>
+  <!-- Arrow 6 -> 7 -->
+  <polygon points="502,708 522,708 512,722" fill="#476685" opacity="0.9" />
+  <!-- STAGE 7: TESTING AND DEBUGGING -->
+  <g filter="url(#box-shadow)">
+    <!-- Top Header Tab -->
+    <path d="M 88 728 L 936 728 Q 942 728 942 734 L 942 762 L 82 762 L 82 734 Q 82 728 88 728 Z" fill="#476685" />
+    <text class="stage-hdr" x="512" y="750">STAGE 7: TESTING AND DEBUGGING</text>
+
+    <!-- Bottom Description Box -->
+    <path d="M 82 762 L 942 762 L 942 800 Q 942 806 936 806 L 88 806 Q 82 806 82 800 Z" fill="#d0deeb" stroke="#b0c4d6" stroke-width="1" />
+    <text class="stage-desc" x="512" y="789">Stage 7: Run 283 pytest suite, benchmark sub-ms red-flag scan, and citation accuracy</text>
+  </g>
+  <!-- Arrow 7 -> 8 -->
+  <polygon points="502,812 522,812 512,826" fill="#476685" opacity="0.9" />
+  <!-- STAGE 8: DEPLOYMENT AND CONFIGURATION -->
+  <g filter="url(#box-shadow)">
+    <!-- Top Header Tab -->
+    <path d="M 88 832 L 936 832 Q 942 832 942 838 L 942 866 L 82 866 L 82 838 Q 82 832 88 832 Z" fill="#476685" />
+    <text class="stage-hdr" x="512" y="854">STAGE 8: DEPLOYMENT AND CONFIGURATION</text>
+
+    <!-- Bottom Description Box -->
+    <path d="M 82 866 L 942 866 L 942 904 Q 942 910 936 910 L 88 910 Q 82 910 82 904 Z" fill="#d0deeb" stroke="#b0c4d6" stroke-width="1" />
+    <text class="stage-desc" x="512" y="893">Stage 8: Deploy Docker stack (pgvector, Redis 7), configure CORS, and system health checks</text>
+  </g>
+  <!-- Arrow 8 -> 9 -->
+  <polygon points="502,916 522,916 512,930" fill="#476685" opacity="0.9" />
+  <!-- STAGE 9: USER FEEDBACK AND ITERATION -->
+  <g filter="url(#box-shadow)">
+    <!-- Top Header Tab -->
+    <path d="M 88 936 L 936 936 Q 942 936 942 942 L 942 970 L 82 970 L 82 942 Q 82 936 88 936 Z" fill="#476685" />
+    <text class="stage-hdr" x="512" y="958">STAGE 9: USER FEEDBACK AND ITERATION</text>
+
+    <!-- Bottom Description Box -->
+    <path d="M 82 970 L 942 970 L 942 1008 Q 942 1014 936 1014 L 88 1014 Q 82 1014 82 1008 Z" fill="#d0deeb" stroke="#b0c4d6" stroke-width="1" />
+    <text class="stage-desc" x="512" y="997">Stage 9: Audit clinical query logs, monitor provider fallback rate, and refine corpus</text>
+  </g>
+</svg>

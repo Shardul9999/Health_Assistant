@@ -1,0 +1,14 @@
+\chapter{CONCLUSIONS AND RECOMMENDATIONS}
+\section{Conclusion}
+Health Assistant implements a complete web-based path from an authenticated question to an explained, refused, or escalated response. It integrates a React interface, FastAPI orchestration, a PostgreSQL reference and conversation store, Redis rate limiting, hosted embeddings, and primary/fallback generation. Its design makes two important decisions explicit in code: recognised emergency messages bypass retrieval and generation, and questions with no accepted reference context do not invoke the generator.
+
+Source metadata, streamed responses, per-user history, provider switching and audit fields complete the application workflow. The recorded benchmark reports 27/30 in-corpus retrieval hits, no accepted out-of-corpus matches among eight examples, and 12 recognised red flags. Chapter 7 distinguishes these historical results from the selected current software checks.
+
+The project does not establish that every generated medical claim is correct or that every emergency will be recognised. Its non-diagnostic scope, limited corpus, rule-based scanner and lack of clinical evaluation are central limitations. The appropriate conclusion is that the project provides an inspectable prototype for grounded health-information access, not an autonomous medical decision system.
+
+\section{Recommendations}
+The next development cycle should prioritise evidence quality and failure handling before broader functionality. Claim-level review of generated answers, expert review of emergency patterns, larger retrieval evaluations, and dedicated streaming integration tests would strengthen the existing contribution. Source versioning and citation reconstruction would improve the usefulness of historical records.
+
+Deployment beyond an academic demonstration requires privacy and retention policies, source-permission review, accessibility testing, operational monitoring and clinical input. Service health and corpus contents should be checked before demonstrations.
+
+The project supports the SDG 3 theme through traceable health-information presentation, explicit refusal behaviour and clearly stated evaluation limits.

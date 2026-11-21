@@ -1,0 +1,30 @@
+digraph G {
+graph [bgcolor="white", pad="0.18", nodesep="0.32", ranksep="0.48", fontname="Helvetica", fontsize=16];
+node [shape=box, style="rounded,filled", fillcolor="#F4F6F8", color="#263746", penwidth=1.2, fontname="Helvetica", fontsize=15, margin="0.16,0.10"];
+edge [color="#374957", arrowsize=0.7, fontname="Helvetica", fontsize=12];
+ rankdir=TB;
+start [shape=oval,label="Authenticated, validated question"];
+limit [shape=diamond,label="Within request\nlimit?",fillcolor="white"];
+session [label="Resolve owned session\nCommit a newly created session"];
+flag [shape=diamond,label="Emergency\nmatch?",fillcolor="white"];
+fixed [label="Fixed escalation\nPersist; end",fillcolor="#FBEDED"];
+retrieve [label="Embed question; retrieve top 5\nRetain similarity >= 0.65"];
+context [shape=diamond,label="Accepted\ncontext?",fillcolor="white"];
+refusal [label="Fixed no-context response\nAppend notice if applicable\nPersist; end",fillcolor="#FFF5DF"];
+generate [label="Generate from question + context\nGroq; eligible fallback to Gemini"];
+finish [label="Append educational notice if needed\nPersist final answer and provenance\nEmit done"];
+error [label="Rate-limit error; end"];
+failed [label="Unavailable error; end"];
+start -> limit;
+limit -> session [label="yes / Redis fail-open"];
+limit -> error [label="no"];
+session -> flag;
+flag -> fixed [label="yes"];
+flag -> retrieve [label="no"];
+retrieve -> context;
+context -> refusal [label="no"];
+context -> generate [label="yes"];
+generate -> finish [label="success"];
+generate -> failed [label="attempts fail"];
+{rank=same; flag; fixed;} {rank=same; context; refusal;}
+}

@@ -1,0 +1,39 @@
+\chapter{INTRODUCTION}
+\section{Problem Statement}
+Health information is widely available online, but availability does not guarantee relevance, clarity, or traceability. A person asking a short question may encounter lengthy reference pages, commercial content, or an answer whose origin is unclear. Conversational interfaces make information easier to request, but they can also make unsupported text appear authoritative. A health information assistant therefore needs an explicit boundary between material it can explain and questions for which it lacks adequate evidence.
+
+The engineering problem addressed by this project is to provide readable explanations from a controlled reference collection while retaining the ability to refuse unsupported questions. A second requirement is to prevent selected emergency reports from entering the ordinary explanation pipeline. An emergency response must not depend on waiting for a model to reason about the message or on retrieving a suitable reference passage.
+
+The resulting system, named \textbf{Health Assistant}, implements a safety-gated retrieval-augmented generation pipeline. Although the project title uses the term ``symptom-checker'', the implemented scope is health information and fixed escalation, not symptom-based diagnosis. This distinction governs the interface, prompt design, tests, and interpretation of the results.
+
+\section{Where It Can Be Used}
+The prototype is intended for educational demonstrations and for exploring how a bounded health reference assistant can be built. Within its corpus, it can explain published information on common conditions, risk factors, prevention topics, and symptom terminology. A user can inspect the associated sources and revisit the conversation later.
+
+The application is not designed for clinical decision-making, patient monitoring, prescriptions, individual risk scoring, or replacing a consultation. Its emergency messages use India-oriented contact information stored in the implementation. This geographic choice is part of the current prototype and would need deliberate review before deployment elsewhere. The application is not an emergency communication service and does not contact responders on a user's behalf.
+
+\section{Some Previous Solutions}
+Static health websites provide editorially maintained reference material, but a reader must locate and interpret the relevant passage. General conversational models provide a flexible question-and-answer interface, but a response is not necessarily bound to an inspectable local source collection. Symptom-checker systems may also attempt diagnostic ranking or triage, which introduces a different evaluation burden from explaining reference material.
+
+Health Assistant combines conversational access with a bounded corpus and an explicit refusal path. Its primary distinction is not a new language model. It is the orchestration of source retrieval, safety decisions, persistence, and user-visible evidence. Related research and the limits of these comparisons are discussed in Chapter 2.
+
+\section{Objectives}
+The project has the following objectives:
+\begin{enumerate}
+\item Build a browser-based interface for authenticated health-information questions.
+\item Retrieve passages from documented sources and prevent generation when no passage meets the similarity floor.
+\item Route selected emergency reports to fixed escalation text before retrieval and model generation.
+\item Present source titles and metadata alongside generated responses.
+\item Maintain per-user session history and an audit trail for generated answers.
+\item Continue generation through a secondary provider when the primary experiences an eligible failure.
+\item Evaluate retrieval, citation-title matching, response latency, and selected safety paths using repeatable engineering checks.
+\end{enumerate}
+
+\section{Why It Is Required}
+The project examines how safety requirements can affect control flow rather than remain only natural-language instructions. A prompt saying ``use sources'' is insufficient when a model is still called with no sources. In this implementation, an empty retrieval result takes a fixed-response branch and the model invocation is skipped. Similarly, an emergency match returns fixed escalation text instead of asking a model to decide what to do.
+
+These structural decisions support an academic investigation into accountable AI software. They also create observable failure modes: the system can refuse, report temporary unavailability, or disclose that a source was retrieved. The intended connection to UN Sustainable Development Goal 3 is support for understandable health information. No measured improvement in population health, patient outcomes, or access to care is claimed.
+
+\section{Scope and Overview}
+The implemented scope comprises a single web application, one API service, a shared relational/vector database, a Redis rate limiter, and hosted identity and model services. Conversation records are scoped to individual users. This is not an organisational multi-tenant platform.
+
+The project deliberately excludes multi-agent orchestration, cross-encoder re-ranking, a mobile application, and cross-session model memory. Even within a session, the current generation prompt uses only the current question and retrieved passages; stored history is displayed but is not passed to the model. The subsequent chapters describe the research basis, implementation approach, system design, testing evidence, future work, and conclusions from this current state.

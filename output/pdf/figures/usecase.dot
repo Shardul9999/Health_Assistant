@@ -1,0 +1,25 @@
+graph G {
+graph [bgcolor="white", pad="0.18", nodesep="0.32", ranksep="0.48", fontname="Helvetica", fontsize=16];
+node [shape=box, style="rounded,filled", fillcolor="#F4F6F8", color="#263746", penwidth=1.2, fontname="Helvetica", fontsize=15, margin="0.16,0.10"];
+edge [color="#374957", arrowsize=0.7, fontname="Helvetica", fontsize=12];
+ rankdir=LR;
+node [shape=ellipse];
+user [shape=box,fillcolor="white",label="User"];
+operator [shape=box,fillcolor="white",label="Operator"];
+identity [shape=box,fillcolor="white",label="Clerk"];
+providers [shape=box,fillcolor="white",label="Model providers"];
+subgraph cluster_system {label="Health Assistant system boundary";color="#6D7A84";
+signin [label="Authenticate"];
+ask [label="Ask a health-information question\nExplanation / refusal / escalation"];
+cite [label="Inspect source citations"];
+history [label="Read and soft-delete sessions"];
+stop [label="Stop active response"];
+ingest [label="Ingest vetted source files\n(command-line tooling)"];
+eval [label="Run tests and benchmarks\n(command-line tooling)"];
+}
+user -- signin;user -- ask;user -- cite;user -- history;user -- stop;
+operator -- ingest;operator -- eval;
+signin -- identity;
+ask -- providers [label="embedding / generation\nwhen gates permit"];
+ingest -- providers [label="embedding"];
+}

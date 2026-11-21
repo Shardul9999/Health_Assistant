@@ -1,0 +1,79 @@
+\chapter*{CERTIFICATE}
+\addcontentsline{toc}{chapter}{CERTIFICATE}
+\vspace{0.7cm}
+\noindent This is to certify that the project report entitled \textbf{``AI-Powered Health Symptom-Checker: A Grounded Health Information Assistant''}, submitted to Shri Guru Gobind Singhji Institute of Engineering and Technology, Nanded, is a record of the work carried out by the student named below under the supervision of the project guide.
+
+\vspace{0.6cm}
+\noindent Student name: \StudentName\\[14pt]
+Roll / registration number: \RollNumber\\[14pt]
+Programme / degree: \DegreeName\\[14pt]
+Period of work: \ProjectStart\ to \ProjectEnd
+
+\vspace{2cm}
+\noindent\begin{minipage}[t]{0.47\textwidth}\centering
+\blankfield{4cm}\\Signature of Project Guide\\[16pt]
+\GuideName\\Project Guide\\Department of Information Technology
+\end{minipage}\hfill
+\begin{minipage}[t]{0.47\textwidth}\centering
+\blankfield{4cm}\\Signature of Head of Department\\[16pt]
+\HeadName\\Head of Department\\Information Technology
+\end{minipage}
+\vfill
+\noindent Date: \SubmissionDate\\
+Place: Nanded
+
+\clearpage
+\chapter*{DECLARATION BY STUDENT}
+\addcontentsline{toc}{chapter}{DECLARATION BY STUDENT}
+\vspace{0.7cm}
+\noindent I declare that the project work described in this report, entitled \textbf{``AI-Powered Health Symptom-Checker: A Grounded Health Information Assistant''}, represents my work carried out under the guidance of the project guide. Material derived from published research, software documentation, and other sources has been acknowledged through references.
+
+\noindent I understand that I am responsible for checking the accuracy of the report, the attribution of external material, and compliance with institutional requirements concerning academic integrity and the disclosure of assistance received in preparing the submission.
+
+\vspace{1cm}
+\noindent Disclosure of tools or assistance, if required by the institution:\\[18pt]
+\blankfield{\textwidth}\\[18pt]
+\blankfield{\textwidth}
+
+\vspace{2cm}
+\begin{flushright}
+\blankfield{5cm}\\Student signature\\[18pt]
+\StudentName\\[12pt]
+\RollNumber
+\end{flushright}
+\vfill
+\noindent Date: \SubmissionDate\\Place: Nanded
+
+\clearpage
+\chapter*{ACKNOWLEDGMENT}
+\addcontentsline{toc}{chapter}{ACKNOWLEDGMENT}
+\vspace{0.5cm}
+I express my gratitude to my project guide, whose name is provided below, for guidance and feedback during the development of this project.
+
+\noindent Project guide: \GuideName
+
+I acknowledge the Department of Information Technology, Shri Guru Gobind Singhji Institute of Engineering and Technology, Nanded, for the academic setting in which this work was undertaken. The names of institutional contributors are left for confirmation before submission.
+
+\noindent Director: \DirectorName\\[14pt]
+Head of Department: \HeadName\\[14pt]
+Project Coordinator: \CoordinatorName
+
+I acknowledge the authors of the research and documentation cited in this report, the maintainers of the open-source software used in the implementation, and the organisations that publish the health reference material used by the project.
+
+\vspace{0.5cm}
+\noindent Additional acknowledgments, if applicable:\\[20pt]
+\blankfield{\textwidth}\\[20pt]
+\blankfield{\textwidth}
+
+\clearpage
+\chapter*{ABSTRACT}
+\addcontentsline{toc}{chapter}{ABSTRACT}
+People seeking explanations of symptoms and health topics need information that is understandable and traceable. A fluent response from a language model does not, by itself, establish that the response is supported by an appropriate reference. This project develops a web-based health information assistant that restricts generation to retrieved material and handles selected emergency reports through a separate deterministic path.
+
+The application uses a React and TypeScript frontend, a FastAPI backend, PostgreSQL with pgvector, Redis, and Clerk authentication. Its request pipeline applies per-user rate limiting, scans the message for emergency patterns, retrieves reference passages using Gemini embeddings, and generates a response only when at least one passage meets the configured cosine-similarity threshold of 0.65. Groq provides primary generation and Gemini provides fallback generation for eligible failures. Responses are streamed through Server-Sent Events. Persisted assistant messages record source-chunk identifiers, provider information where applicable, and latency for later inspection.
+
+The source manifest contains 50 documents from WHO, NHS, CDC, and NIH institutes. The repository's recorded benchmark, dated 3 September 2026, used a store of 168 chunks and 50 queries. It reports retrieval hits for 27 of 30 in-corpus questions, no accepted retrieval results for eight out-of-corpus questions, and detection of all 12 selected red-flag cases. All 129 inline citations in the 27 generated answers matched titles in the retrieved context. These results describe a limited engineering benchmark, not clinical accuracy or proof that every claim is medically correct.
+
+The contribution is a working integration of deterministic emergency handling, retrieval-gated generation, source presentation, provider fallback, and auditable conversation records. The prototype is informational: it does not diagnose, prescribe, or perform model-driven triage. Its limitations include a small static corpus, regex-based emergency coverage, dependence on external services, and the absence of claim-level output validation and clinical evaluation.
+
+\noindent\textbf{Keywords:} retrieval-augmented generation, health information, source grounding, pgvector, emergency escalation, FastAPI, conversational interface.
