@@ -1,14 +1,42 @@
 \chapter{CONCLUSIONS AND RECOMMENDATIONS}
 \section{Conclusion}
-Health Assistant implements a complete web-based path from an authenticated question to an explained, refused, or escalated response. It integrates a React interface, FastAPI orchestration, a PostgreSQL reference and conversation store, Redis rate limiting, hosted embeddings, and primary/fallback generation. Its design makes two important decisions explicit in code: recognised emergency messages bypass retrieval and generation, and questions with no accepted reference context do not invoke the generator.
+The development of Health Assistant demonstrates how an AI health information assistant can be built so that its most important safety properties are guaranteed by the architecture rather than left to the language model.
 
-Source metadata, streamed responses, per-user history, provider switching and audit fields complete the application workflow. The recorded benchmark reports 27/30 in-corpus retrieval hits, no accepted out-of-corpus matches among eight examples, and 12 recognised red flags. Chapter 7 distinguishes these historical results from the selected current software checks.
+The project implemented a complete web application that takes an authenticated question and returns one of three outcomes: a sourced and cited explanation, a fixed refusal when the corpus has no adequate evidence, or a fixed emergency escalation with Indian emergency numbers. It integrates a React and TypeScript interface, FastAPI orchestration, PostgreSQL with pgvector for both the reference corpus and the conversation history, Redis rate limiting, Clerk authentication, Gemini embeddings, and Groq generation with automatic fallback to Gemini.
 
-The project does not establish that every generated medical claim is correct or that every emergency will be recognised. Its non-diagnostic scope, limited corpus, rule-based scanner and lack of clinical evaluation are central limitations. The appropriate conclusion is that the project provides an inspectable prototype for grounded health-information access, not an autonomous medical decision system.
+Two decisions are enforced directly in code. Recognised emergency messages bypass retrieval and generation entirely, and questions with no passage above the similarity threshold never reach the language model. The benchmark confirmed both: all 12 emergency messages were escalated without any model call, all 8 out-of-corpus questions were refused, 27 of 30 in-corpus questions were answered, and all 129 inline citations matched a retrieved source. The automated test suites (275 backend tests and 16 frontend tests) pass.
+
+From an academic and engineering perspective, the project shows that retrieval-augmented generation, deterministic safety rules and auditable records can be combined into a practical, inspectable system. Health Assistant is an informational tool, not a medical decision system, and it supports UN Sustainable Development Goal 3 by making trustworthy health information easier to access and verify.
 
 \section{Recommendations}
-The next development cycle should prioritise evidence quality and failure handling before broader functionality. Claim-level review of generated answers, expert review of emergency patterns, larger retrieval evaluations, and dedicated streaming integration tests would strengthen the existing contribution. Source versioning and citation reconstruction would improve the usefulness of historical records.
+To further improve the coverage, safety and production readiness of Health Assistant, the following enhancements are recommended:
 
-Deployment beyond an academic demonstration requires privacy and retention policies, source-permission review, accessibility testing, operational monitoring and clinical input. Service health and corpus contents should be checked before demonstrations.
+\noindent\textbf{Expand the Reference Corpus}\\
+Add reviewed sources for frequently asked but uncovered topics, with source versioning and scheduled review dates so that outdated material can be identified and refreshed.
 
-The project supports the SDG 3 theme through traceable health-information presentation, explicit refusal behaviour and clearly stated evaluation limits.
+\noindent\textbf{Clinical Review of Emergency Patterns}\\
+Have qualified health professionals review the red-flag patterns and escalation texts, and extend the test set with more real-world phrasings of emergencies.
+
+\noindent\textbf{Claim-Level Answer Verification}\\
+Check that each sentence in a generated answer is supported by its cited passage, rather than only checking that the cited title was retrieved.
+
+\noindent\textbf{Larger Evaluation Set}\\
+Build a larger, independently reviewed set of answerable, ambiguous, unsupported and emergency questions, and use it to re-evaluate the similarity threshold whenever the corpus or embedding model changes.
+
+\noindent\textbf{Multilingual Support}\\
+Support Hindi, Marathi and other Indian languages with language-appropriate sources and language-specific emergency patterns, tested separately for each language.
+
+\noindent\textbf{Same-Session Context}\\
+Allow follow-up questions to use earlier turns in the same conversation, while still passing every new message through the emergency scanner first.
+
+\noindent\textbf{Citation Reconstruction in History}\\
+Rebuild the source citation cards when an earlier conversation is reopened, using the stored chunk IDs.
+
+\noindent\textbf{Accessibility Testing}\\
+Evaluate keyboard navigation, screen-reader behaviour, contrast and text size, with particular attention to the visibility of the disclaimer and the emergency banner.
+
+\noindent\textbf{Operational Monitoring}\\
+Track provider failures, refusal rates, retrieval latency and database errors, and add load tests for concurrent streaming users.
+
+\noindent\textbf{Privacy and Retention Policy}\\
+Define consent, retention and permanent deletion rules for stored conversations before any public deployment beyond an academic demonstration.

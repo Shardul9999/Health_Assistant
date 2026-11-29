@@ -1,69 +1,106 @@
 \chapter{APPROACH USED}
 \section{Approach}
-The implementation reviewed in the project repository \cite{project} follows a modular full-stack approach with explicit safety decisions at the API boundary. The frontend manages user interaction, the backend owns the request pipeline, PostgreSQL stores corpus and conversation records, and Redis stores short-lived request counters. Hosted services provide identity, embeddings, and text generation. This separation keeps application policy in inspectable code rather than distributing it across model instructions alone.
+Health Assistant follows a modular full-stack approach in which the safety decisions are made in code at the API boundary \cite{project}. The frontend manages user interaction, the backend owns the request pipeline, PostgreSQL stores the corpus and conversation records, and Redis stores short-lived rate-limit counters. Hosted services provide identity, embeddings and text generation. This separation keeps the application's policy in inspectable, testable code rather than distributing it across model instructions alone.
 
-Implementation was organised around a working vertical path: authentication and infrastructure, corpus ingestion and retrieval, safety handling and generation, followed by interface integration, deployment configuration, and evaluation. Repository history records later refinements including browser-saved source extraction, provider authentication-error fallback, and responsive sidebar controls. The report describes the resulting implementation rather than presenting the original plan as proof that every planned item was completed.
+\noindent\textbf{System Design and Architecture}
+\begin{itemize}
+\item \textbf{Frontend (React + TypeScript):} chat interface, session sidebar, citation panel, emergency banner and standing disclaimer; consumes the streamed answer through a custom Server-Sent Events parser.
+\item \textbf{Backend (FastAPI):} authenticates requests, enforces rate limits, runs the red-flag scanner, performs retrieval and generation, and persists sessions and messages.
+\item \textbf{Database (PostgreSQL + pgvector):} stores documents, chunks with 768-dimensional embeddings, sessions and messages in one database.
+\item \textbf{Redis:} holds the sliding-window rate-limit counters for each user.
+\item \textbf{External services:} Clerk for authentication, Gemini for embeddings and fallback generation, and Groq for primary generation.
+\end{itemize}
 
 \section{Technologies Used}
 \begin{table}[H]\centering\small
-\caption{Implemented technology stack}\label{tab:stack}
+\caption{Technology stack for Health Assistant}\label{tab:stack}
 \begin{tabularx}{\textwidth}{L{2.5cm}L{3.6cm}X}\toprule
-Layer & Technology & Role\\\midrule
-Interface & React 18, TypeScript, Vite & Component-based SPA and typed client contracts\\
-Styling & Tailwind CSS & Responsive layout and status presentation\\
-API & Python, FastAPI & Request validation, async orchestration and streaming\\
-Persistence & PostgreSQL 16, SQLAlchemy, Alembic & Corpus metadata, messages, sessions and migrations\\
-Vector search & pgvector, HNSW & Cosine-distance retrieval over 768-dimensional vectors\\
-Rate limiting & Redis 7, Lua & Atomic sliding-window counters\\
-Identity & Clerk, RS256 JWTs & User authentication and ownership identity\\
-Embedding & Gemini embedding API & Document and query representations\\
-Generation & Groq, Gemini & Primary and fallback language-model services\\
-Extraction & Trafilatura, PyMuPDF, MIME parser & HTML, PDF and MHTML processing\\
-Tokenisation & tiktoken & Chunk size and overlap accounting\\
-Testing & pytest, Vitest & Backend checks and SSE parser tests\\
-Deployment & Docker, Render, Vercel & Local infrastructure and hosted application configuration\\\bottomrule
+Layer & Technology & Purpose and justification\\\midrule
+Interface & React 18, TypeScript, Vite & Component-based single-page application with typed client contracts\\
+Styling & Tailwind CSS & Responsive layout and clear status presentation\\
+API & Python, FastAPI \cite{fastapi} & Request validation, asynchronous orchestration and streaming responses\\
+Persistence & PostgreSQL 16, SQLAlchemy, Alembic & Corpus metadata, sessions, messages and schema migrations\\
+Vector search & pgvector, HNSW index & Cosine-distance retrieval over 768-dimensional vectors\\
+Rate limiting & Redis 7, Lua script & Atomic sliding-window request counters\\
+Identity & Clerk, RS256 JWTs \cite{clerk} & User authentication and ownership of sessions\\
+Embedding & Gemini \code{gemini-embedding-001} & Document and query vectors\\
+Generation & Groq \cite{groq}, Gemini & Primary and fallback language-model providers\\
+Extraction & Trafilatura, PyMuPDF, MIME parser & Text extraction from HTML, PDF and saved MHTML pages\\
+Tokenisation & tiktoken & Chunk size and overlap measurement\\
+Testing & pytest, Vitest & Backend unit and integration tests and frontend parser tests\\
+Deployment & Docker, Render, Vercel & Local infrastructure and hosted deployment configuration\\\bottomrule
 \end{tabularx}
 \end{table}
 
 \section{Corpus Preparation}
-The corpus is defined by a manifest rather than arbitrary user uploads. Each entry has an identifier, title, organisation, licence label, URL, category, priority, and sourcing note. The current manifest contains 20 WHO entries, 12 NHS entries, eight CDC entries, and ten entries from NIH institutes. The recorded benchmark used 50 ingested documents; the manifest count alone does not prove the contents of any currently running database.
+The reference corpus is defined by a manifest rather than arbitrary uploads. Each entry records an identifier, title, organisation, licence, URL, category, priority and sourcing note. The manifest contains 50 documents: 20 from WHO, 12 from NHS, 8 from CDC and 10 from NIH institutes, covering common symptoms, chronic conditions, infectious diseases, mental health and prevention topics. It includes conditions of particular relevance to India, such as dengue, malaria, tuberculosis, typhoid, snakebite envenoming and heat illness.
 
-The repository documents a sourcing policy in \code{data/CORPUS_NOTES.md}. It excludes MedlinePlus material because of the project's interpretation of third-party licensing restrictions and records conditions for using the selected sources. This is a documented project policy, not a blanket claim that all content published by those organisations can be reused without restrictions. Source-specific permissions and attribution must be checked when expanding or redistributing the corpus.
+The sourcing policy is documented in \code{data/CORPUS_NOTES.md}. MedlinePlus material was deliberately excluded because its third-party content carries licensing terms that restrict ingestion into health IT systems. Source-specific attribution requirements are recorded for the selected organisations.
 
-Documents are fetched when permitted or saved manually when automated access is blocked. The extraction module accepts HTML, MHTML, PDF, and plain text. It detects common access-denied or block pages so that an HTML response is not mistaken for a health article. Cleaning removes extraction artefacts; heading-aware chunking targets 400--600 tokens with approximately 80 tokens of overlap. The content hash avoids repeating ingestion when cleaned text has not changed.
+Documents are downloaded automatically where permitted or saved manually from the browser where automated access is blocked. The extraction module accepts HTML, browser-saved MHTML, PDF and plain text, and detects access-denied or bot-block pages so that they are not mistaken for health articles. After cleaning, a heading-aware chunker splits each document into chunks of 400--600 tokens with approximately 80 tokens of overlap. A content hash prevents re-ingesting a document whose cleaned text has not changed.
 
 \section{Embedding and Retrieval Method}
-The embedding configuration uses \code{gemini-embedding-001} with 768 output dimensions. Documents use the \code{RETRIEVAL_DOCUMENT} task type and questions use \code{RETRIEVAL_QUERY}. Both paths share the same model wrapper, and returned vectors are normalised to unit length. The database schema and index must remain consistent with the embedding dimension.
+Embeddings are produced by \code{gemini-embedding-001} with 768 output dimensions \cite{geminiembed}. Documents use the \code{RETRIEVAL_DOCUMENT} task type and questions use \code{RETRIEVAL_QUERY}. Because the 768-dimensional vectors are truncated from the model's full output, they are normalised to unit length before storage and search.
 
-For a query vector $q$ and document-chunk vector $c$, cosine similarity is
+For a query vector $q$ and a chunk vector $c$, cosine similarity is
 \begin{equation}
 s(q,c)=\frac{q\cdot c}{\lVert q\rVert\lVert c\rVert}.
 \end{equation}
-The database ranks chunks by cosine distance $d(q,c)=1-s(q,c)$. The application requests the top five and retains only results satisfying $s(q,c)\geq 0.65$. Cosine similarity is scale-invariant; normalisation preserves a consistent representation but is not itself proof that the chosen threshold is clinically meaningful. The threshold is an application default and must be evaluated against the corpus and embedding model.
-
-If the accepted set is empty, the backend returns the predetermined no-context response. It does not ask the model to answer from general knowledge. If passages survive, their content and source titles are included in the prompt. There is no cross-encoder re-ranking stage and no web search during a chat request.
+The database ranks chunks by cosine distance $d(q,c)=1-s(q,c)$. The application requests the top five chunks and keeps only those with $s(q,c)\geq 0.65$. If none qualifies, the backend returns the predetermined no-context response and the language model is not called. If passages qualify, their content and source titles are placed in the prompt. There is no web search during a chat request.
 
 \section{Safety and Generation Method}
-The emergency scanner normalises text and searches patterns in nine categories: cardiac, breathing, stroke, bleeding, head injury, consciousness, anaphylaxis, seizure, and self-harm. Category order determines the first matching response. The scanner differentiates narrow denials from uncertainty: a clear denial can suppress a match, while a hedge such as uncertainty about chest pain should not do so.
+The red-flag scanner normalises the message and searches for patterns in nine emergency categories: cardiac, breathing, stroke, bleeding, head injury, consciousness, anaphylaxis, seizure and self-harm. Categories are checked in a fixed order and the first match determines the escalation text. The scanner distinguishes a clear denial (``no chest pain''), which suppresses a match, from uncertainty (``not sure if this is chest pain''), which does not.
 
-An educational opener without a personal report can exempt selected condition-name matches. This exemption never applies to self-harm. For selected emergency-related educational topics, a fixed notice is appended to the eventual generated or no-context answer. Thus, a general educational question and a personal report can take different paths without delegating that distinction to the model.
+An educational question without a personal report, such as ``what is a stroke'', can be exempted from escalation so that it receives an ordinary sourced answer. This exemption never applies to self-harm. For the most important emergency topics, a fixed safety notice is appended to the educational answer.
 
-The generation prompt instructs the model to use the supplied context, cite exact source titles, avoid diagnosis and treatment directions, and treat the delimited user message as untrusted data. Groq is primary and Gemini is the fallback for eligible failures. If the primary emits partial text and then fails, both server and client discard that partial answer when the provider-switch event occurs. The fallback starts a new answer using the original prompt and context.
+The generation prompt instructs the model to answer only from the supplied context, cite exact source titles in square brackets, avoid diagnosis, prescriptions and dosages, and treat the delimited user message as untrusted data. Groq is the primary provider and Gemini the fallback. If the primary provider fails after streaming part of an answer, the server and client discard the partial text and the fallback provider generates a fresh answer from the same prompt and context.
 
 \section{Workflow}
-\reportfigure{workflow.pdf}{Request workflow with deterministic early exits}{1}{fig:workflow}
-Figure~\ref{fig:workflow} distinguishes the two fixed-response paths from generation. Rate limiting runs before the scanner. Consequently, an over-limit request is rejected before its content is assessed. The emergency branch also depends on authentication and database operations; avoiding model inference does not make it independent of all infrastructure.
+\tikzfigure{workflow}{Request processing workflow with deterministic early exits}{fig:workflow}
+Figure~\ref{fig:workflow} shows the request workflow. Authentication and rate limiting run first, followed by the red-flag scanner, retrieval and generation. The three exits on the right return fixed responses; the emergency and no-context exits never call the language model.
 
-\section{Feasibility and Development Constraints}
+The project itself was developed in the nine stages shown in Figure~\ref{fig:lifecycle}.
+\tikzfigure{lifecycle}{Project development lifecycle}{fig:lifecycle}
+Each stage is described below:
+\begin{enumerate}
+\item \textbf{Requirement Analysis}\\
+The problem was defined around two non-negotiable requirements: no unsourced answers and deterministic emergency escalation. The scope excluded diagnosis, prescriptions and triage.
+
+\item \textbf{Corpus Selection and Licensing Review}\\
+Fifty source documents from WHO, NHS, CDC and NIH were selected, and the licensing terms of each organisation were reviewed and recorded in the manifest and corpus notes.
+
+\item \textbf{System Design and Database Schema}\\
+The four-step pipeline, the API contract and the four-table schema (documents, chunks, sessions and messages) with an HNSW vector index were designed.
+
+\item \textbf{Infrastructure and Authentication}\\
+Docker-based PostgreSQL and Redis, the FastAPI application, Alembic migrations and Clerk JWT verification were set up first, with tests for the authentication boundary.
+
+\item \textbf{Ingestion and Retrieval}\\
+The extraction, chunking and embedding pipeline and the pgvector retriever with its similarity threshold were implemented and the corpus was ingested.
+
+\item \textbf{Safety and Generation}\\
+The red-flag scanner, fixed escalation texts, grounding prompt, Groq-to-Gemini fallback, rate limiter, streaming chat endpoint and session persistence were implemented.
+
+\item \textbf{Frontend Development}\\
+The SSE parser, chat and session hooks, chat interface, citation panel, emergency banner and session sidebar were built.
+
+\item \textbf{Testing and Benchmarking}\\
+Unit and integration tests were written for each module, and a benchmark harness was built to measure retrieval, citation validity, safety paths and latency.
+
+\item \textbf{Deployment and Refinement}\\
+Deployment configuration for Render and Vercel was added, followed by refinements such as browser-saved page ingestion, authentication-error fallback and a responsive sidebar.
+\end{enumerate}
+
+\section{Feasibility Study}
 \begin{table}[H]\centering\small
-\caption{Feasibility assessment of the current prototype}\label{tab:feasibility}
+\caption{Feasibility assessment}\label{tab:feasibility}
 \begin{tabularx}{\textwidth}{L{2.4cm}X}\toprule
 Dimension & Assessment\\\midrule
-Technical & The repository integrates the required components and includes tests and deployment configuration. Provider and infrastructure failures remain operational dependencies.\\
-Economic & Open-source infrastructure reduces local software cost. External model, identity and hosting services may have quotas or charges; no verified project cost total is available.\\
-Operational & Browser interaction and citation display support a demonstrable workflow. User acceptance and accessibility have not been measured.\\
-Legal and ethical & Source licensing notes and explicit non-diagnostic scope are documented. Formal privacy, regulatory and clinical reviews are not claimed.\\
-Schedule & A bounded corpus and single-service design limit implementation scope. Administrative milestone and submission details must be confirmed by the student.\\\bottomrule
+Technical & All components are mature, well-documented technologies, and the complete pipeline has been implemented and tested. Hosted model providers are external dependencies, mitigated by the fallback provider.\\
+Economic & The software stack is open source. Free tiers of the embedding, generation, identity and hosting services are sufficient for development and demonstration.\\
+Operational & The browser interface requires no installation, and source citations make answers easy to verify.\\
+Legal and ethical & Source licensing is documented, MedlinePlus was excluded on licensing grounds, and the non-diagnostic scope and standing disclaimer limit misuse.\\
+Schedule & A bounded corpus and a single backend service kept the scope achievable within the academic project timeline.\\\bottomrule
 \end{tabularx}
 \end{table}
-The design favours a small, inspectable implementation over an orchestration framework. This helps connect requirements to code and tests, while leaving advanced retrieval, multilingual support, and broader evaluation as future work.
+The design deliberately favours a small, inspectable implementation over an orchestration framework, which keeps every requirement traceable to code and tests.

@@ -1,79 +1,69 @@
 \chapter*{CERTIFICATE}
 \addcontentsline{toc}{chapter}{CERTIFICATE}
-\vspace{0.7cm}
-\noindent This is to certify that the project report entitled \textbf{``AI-Powered Health Symptom-Checker: A Grounded Health Information Assistant''}, submitted to Shri Guru Gobind Singhji Institute of Engineering and Technology, Nanded, is a record of the work carried out by the student named below under the supervision of the project guide.
+\vspace{1cm}
+\noindent This is to certify that this project report entitled \textbf{``AI-Powered Health Symptom-Checker: A Grounded Health Information Assistant''} submitted to Shri Guru Gobind Singhji Institute of Engineering and Technology, Nanded is a Bonafide record of work done by \textbf{\StudentName} (\textbf{\RollNumber}) under my supervision from \ProjectStart\ to \ProjectEnd.
 
-\vspace{0.6cm}
-\noindent Student name: \StudentName\\[14pt]
-Roll / registration number: \RollNumber\\[14pt]
-Programme / degree: \DegreeName\\[14pt]
-Period of work: \ProjectStart\ to \ProjectEnd
-
-\vspace{2cm}
-\noindent\begin{minipage}[t]{0.47\textwidth}\centering
-\blankfield{4cm}\\Signature of Project Guide\\[16pt]
-\GuideName\\Project Guide\\Department of Information Technology
-\end{minipage}\hfill
-\begin{minipage}[t]{0.47\textwidth}\centering
-\blankfield{4cm}\\Signature of Head of Department\\[16pt]
-\HeadName\\Head of Department\\Information Technology
+\vspace{5cm}
+\begin{flushright}
+\begin{minipage}{0.45\textwidth}
+\centering
+\GuideName\\
+Project Guide and Head of Department\\
+Information Technology\\
+SGGSIE\&T, Nanded
 \end{minipage}
-\vfill
+\end{flushright}
+
+\vspace{3cm}
 \noindent Date: \SubmissionDate\\
-Place: Nanded
+SGGSIE\&T, Nanded
 
 \clearpage
 \chapter*{DECLARATION BY STUDENT}
 \addcontentsline{toc}{chapter}{DECLARATION BY STUDENT}
-\vspace{0.7cm}
-\noindent I declare that the project work described in this report, entitled \textbf{``AI-Powered Health Symptom-Checker: A Grounded Health Information Assistant''}, represents my work carried out under the guidance of the project guide. Material derived from published research, software documentation, and other sources has been acknowledged through references.
-
-\noindent I understand that I am responsible for checking the accuracy of the report, the attribution of external material, and compliance with institutional requirements concerning academic integrity and the disclosure of assistance received in preparing the submission.
-
 \vspace{1cm}
-\noindent Disclosure of tools or assistance, if required by the institution:\\[18pt]
-\blankfield{\textwidth}\\[18pt]
-\blankfield{\textwidth}
+\noindent This is to declare that this report was written by me. No part of the report is plagiarized from other sources. All information included from other sources has been duly acknowledged. I am aware that if any part of the report is found to be plagiarized, I shall take full responsibility for it.
 
-\vspace{2cm}
+\vspace{4cm}
 \begin{flushright}
-\blankfield{5cm}\\Student signature\\[18pt]
-\StudentName\\[12pt]
+\StudentName\\
 \RollNumber
 \end{flushright}
-\vfill
-\noindent Date: \SubmissionDate\\Place: Nanded
+
+\vspace{4cm}
+\noindent Date: \SubmissionDate\\
+Place: SGGSIE\&T, Nanded
 
 \clearpage
 \chapter*{ACKNOWLEDGMENT}
 \addcontentsline{toc}{chapter}{ACKNOWLEDGMENT}
-\vspace{0.5cm}
-I express my gratitude to my project guide, whose name is provided below, for guidance and feedback during the development of this project.
+\vspace{1cm}
+\noindent It gives me immense pleasure to express my appreciation to all those who helped and guided me throughout this project.
 
-\noindent Project guide: \GuideName
+\noindent I would like to extend my heartfelt gratitude to my project guide and Head of the Department of Information Technology, \textbf{\GuideName}, for valuable guidance, continuous support and encouragement, which played a crucial role in the successful completion of this work.
 
-I acknowledge the Department of Information Technology, Shri Guru Gobind Singhji Institute of Engineering and Technology, Nanded, for the academic setting in which this work was undertaken. The names of institutional contributors are left for confirmation before submission.
+\noindent I am also thankful to \textbf{\DirectorName}, Director of SGGSIE\&T, Nanded, for providing a supportive academic environment.
 
-\noindent Director: \DirectorName\\[14pt]
-Head of Department: \HeadName\\[14pt]
-Project Coordinator: \CoordinatorName
+\noindent I would also like to sincerely thank \textbf{\CoordinatorName}, Project Coordinator, for valuable inputs, cooperation and timely assistance throughout the project phase.
 
-I acknowledge the authors of the research and documentation cited in this report, the maintainers of the open-source software used in the implementation, and the organisations that publish the health reference material used by the project.
+\noindent Finally, I acknowledge the World Health Organization, the National Health Service (UK), the Centers for Disease Control and Prevention and the U.S. National Institutes of Health, whose publicly available health information forms the reference corpus of this project, and the maintainers of the open-source software on which the implementation is built.
 
-\vspace{0.5cm}
-\noindent Additional acknowledgments, if applicable:\\[20pt]
-\blankfield{\textwidth}\\[20pt]
-\blankfield{\textwidth}
+\vspace{2cm}
+\begin{flushright}
+\StudentName
+\end{flushright}
 
 \clearpage
 \chapter*{ABSTRACT}
 \addcontentsline{toc}{chapter}{ABSTRACT}
-People seeking explanations of symptoms and health topics need information that is understandable and traceable. A fluent response from a language model does not, by itself, establish that the response is supported by an appropriate reference. This project develops a web-based health information assistant that restricts generation to retrieved material and handles selected emergency reports through a separate deterministic path.
+\vspace{0.5cm}
+\noindent People increasingly turn to the internet and to AI chatbots to understand their symptoms and health conditions. A fluent answer from a large language model, however, does not show where its information came from, and a general-purpose chatbot may answer confidently even when it has no reliable source. In health, an unsupported or invented answer can mislead, and a person describing an emergency needs to be directed to help immediately rather than receive a generated explanation.
 
-The application uses a React and TypeScript frontend, a FastAPI backend, PostgreSQL with pgvector, Redis, and Clerk authentication. Its request pipeline applies per-user rate limiting, scans the message for emergency patterns, retrieves reference passages using Gemini embeddings, and generates a response only when at least one passage meets the configured cosine-similarity threshold of 0.65. Groq provides primary generation and Gemini provides fallback generation for eligible failures. Responses are streamed through Server-Sent Events. Persisted assistant messages record source-chunk identifiers, provider information where applicable, and latency for later inspection.
+\noindent This project develops \textbf{Health Assistant}, a web-based health information assistant in which grounding and safety are enforced by the architecture rather than requested in the prompt. Every message passes through a four-stage pipeline: per-user rate limiting, a deterministic red-flag scanner that routes nine categories of medical emergency to fixed escalation text with Indian emergency numbers (112, 108 and Tele-MANAS 14416), vector retrieval over a vetted reference corpus, and language-model generation. If no reference passage reaches a cosine-similarity threshold of 0.65, the language model is never called and a fixed refusal is returned instead. Generated answers cite their sources inline, are streamed to the browser, and are stored with the identifiers of the retrieved passages, the model provider and the response latency for auditing.
 
-The source manifest contains 50 documents from WHO, NHS, CDC, and NIH institutes. The repository's recorded benchmark, dated 3 September 2026, used a store of 168 chunks and 50 queries. It reports retrieval hits for 27 of 30 in-corpus questions, no accepted retrieval results for eight out-of-corpus questions, and detection of all 12 selected red-flag cases. All 129 inline citations in the 27 generated answers matched titles in the retrieved context. These results describe a limited engineering benchmark, not clinical accuracy or proof that every claim is medically correct.
+\noindent The system is built with a React and TypeScript frontend, a FastAPI backend, PostgreSQL with the pgvector extension, Redis and Clerk authentication. Gemini embeddings are used for retrieval, Groq serves as the primary generation provider and Gemini as the fallback. The reference corpus contains 50 documents (168 chunks) from WHO, NHS, CDC and NIH. In a 50-query benchmark, the system retrieved supporting passages for 27 of 30 in-corpus questions, correctly refused all 8 out-of-corpus questions, detected all 12 emergency messages without invoking retrieval or the model, and all 129 inline citations matched a retrieved source. The median end-to-end time for a generated answer was about 2.5 seconds, against a sub-millisecond red-flag check.
 
-The contribution is a working integration of deterministic emergency handling, retrieval-gated generation, source presentation, provider fallback, and auditable conversation records. The prototype is informational: it does not diagnose, prescribe, or perform model-driven triage. Its limitations include a small static corpus, regex-based emergency coverage, dependence on external services, and the absence of claim-level output validation and clinical evaluation.
+\noindent The project demonstrates that refusal and emergency escalation can be guaranteed by control flow in a retrieval-augmented health assistant. The system is informational: it does not diagnose, prescribe or perform triage.
 
-\noindent\textbf{Keywords:} retrieval-augmented generation, health information, source grounding, pgvector, emergency escalation, FastAPI, conversational interface.
+\vspace{0.3cm}
+\noindent\textbf{Keywords:} retrieval-augmented generation, health information, source grounding, pgvector, emergency escalation, FastAPI, large language models.

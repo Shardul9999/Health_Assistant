@@ -1,91 +1,61 @@
 # Health Assistant project report
 
-The report follows the supplied Report_Format/main.tex structure and typography:
-A4, 12pt Times-style text, 1.5 spacing, page border, preliminary pages with Roman
-numbering, eight chapters, references, and lists of tables and figures.
-The original sample folder was not modified.
+LaTeX source for the final-year project report, following the department's sample
+report format (A4, 12pt Times, 1.5 spacing, page border, Roman-numbered preliminary
+pages, eight chapters, references, lists of tables and figures).
 
-## Edit your details
+The compiled PDF is `health_assistant_report/Health_Assistant_Report.pdf`.
 
-Open **metadata.tex**. Replace the `\blankfield{...}` in each command with your value.
-For example:
+## Still to complete by hand
 
-```tex
-\newcommand{\StudentName}{Your Full Name}
-```
+- Project start and end dates (certificate) and the submission date: set
+  `\ProjectStart`, `\ProjectEnd` and `\SubmissionDate` in `metadata.tex`, or fill the
+  printed blank lines by hand.
+- Signatures on the certificate and declaration.
+- Confirm that the Director and Project Coordinator names in `metadata.tex` are current.
 
-Fields left blank:
+## Screenshots (optional)
 
-- Student name and roll/registration number
-- Project guide, Head of Department, Director, and Project Coordinator
-- Academic year and programme/degree
-- Project start and end dates, and submission date
-- Guide, Head of Department and student signatures (sign only after review)
-- Optional acknowledgments and institutional assistance disclosure in frontmatter.tex
-- Public repository URL at the end of reference [6] in references.tex
+Place screenshots in `screenshots/` with exactly these names, then recompile:
 
-Institution, department and logo are retained from the supplied sample. Confirm that
-these are correct before submission. Review certificate/declaration wording against
-institutional requirements; no approval or signature has been invented.
-
-## Add screenshots
-
-Place your real screenshots in `screenshots/` using exactly these filenames:
-
-1. `01-chat.png`: signed-in chat with a grounded answer
-2. `02-sources.png`: expanded source panel
-3. `03-emergency.png`: emergency banner from a synthetic demonstration input
+1. `01-chat.png`: chat with a grounded, cited answer
+2. `02-sources.png`: expanded source citations
+3. `03-emergency.png`: emergency banner
 4. `04-refusal.png`: no-context refusal
+5. `05-educational.png`: educational question ("what are the warning signs of a stroke") with the safety notice
 
-The LaTeX source automatically replaces each blank box when its file exists.
-Use synthetic demonstration conversations and omit account details and private data.
-No screenshot has been fabricated. Recompile after adding images; page count may change.
+A figure is added to Chapter 5 only when its file exists; nothing is printed otherwise.
 
-## Build the PDF
+## Diagrams
 
-Upload this source bundle to Overleaf, choose **main.tex** as the main document and
-**pdfLaTeX** as compiler. All required diagram PDFs and the logo are included; Python
-and Graphviz are not needed to compile the report.
+The six system diagrams are drawn with TikZ and compiled as part of the report:
 
-Locally, with a TeX Live installation containing latex-extra and recommended fonts:
+| File in `figures/tikz/` | Figure |
+|---|---|
+| `workflow.tex` | 3.1 Request processing workflow |
+| `lifecycle.tex` | 3.2 Project development lifecycle |
+| `architecture.tex` | 4.1 Layered architecture |
+| `erdiagram.tex` | 4.2 Entity-relationship diagram |
+| `dfd.tex` | 4.3 Level-1 data flow diagram |
+| `usecase.tex` | 4.4 UML use case diagram |
+
+Shared colours and shapes are in `figures/tikz/styles.tex`. Edit a diagram's text or
+coordinates in its file and recompile. Each is included with `\tikzfigure{name}{caption}{label}`.
+
+The older Graphviz/matplotlib diagrams (`figures/*.dot`, `make_figures.py`, `make_dfd.py`)
+are no longer used by the report.
+
+## Build
+
+Overleaf: upload this folder, set `main.tex` as the main document and pdfLaTeX as the
+compiler.
+
+Locally with TeX Live (packages: titlesec, tocloft, enumitem, xurl, ragged2e, eso-pic,
+booktabs, caption, float, listings, setspace, pgf, helvet):
 
 ```bash
-pdflatex -interaction=nonstopmode -halt-on-error -jobname=Health_Assistant_Report main.tex
-pdflatex -interaction=nonstopmode -halt-on-error -jobname=Health_Assistant_Report main.tex
+pdflatex -interaction=nonstopmode -jobname=Health_Assistant_Report main.tex
+pdflatex -interaction=nonstopmode -jobname=Health_Assistant_Report main.tex
 ```
 
-Run again if LaTeX requests a rerun for references. This uses an inline bibliography;
-BibTeX is not required. Edit chapter content under `chapters/`, the front matter in
-`frontmatter.tex`, and formatting in `main.tex`.
-
-## Diagrams and plots
-
-The bundle includes five original system diagrams and two benchmark plots. PDF versions
-are embedded for sharp printing; PNG copies are included for convenient reuse.
-
-To regenerate, install Graphviz (`dot`) and Python matplotlib, then run in this directory:
-
-```bash
-python make_figures.py
-python make_dfd.py
-python make_charts.py
-```
-
-Four diagrams have editable DOT source generated by make_figures.py. The logical DFD
-has explicit layout in make_dfd.py. The charts use `benchmark_snapshot.json`, copied
-from the project's historical results; regeneration does not run the application or
-contact model providers.
-
-## Evidence and submission check
-
-- Implementation basis: source reviewed on 29 October 2026, Git baseline d35b705.
-- Benchmark: existing run dated 3 September 2026, not a new live benchmark.
-- Current selected backend check: 241 passed, 3 PostgreSQL-dependent cases skipped.
-- Frontend: 16 parser tests passed; TypeScript/Vite production build passed.
-- No clinician validation, user study, production-load test or independent hosted-service
-  availability check is claimed.
-- Confirm your dates and institutional details, insert screenshots, review the text,
-  add signatures as appropriate, then regenerate and inspect the final PDF.
-
-Known application limitations are documented in the report rather than represented as
-completed features. The supplied PDF intentionally retains the requested blanks.
+The benchmark charts are generated from `benchmark_snapshot.json` by `make_charts.py`.

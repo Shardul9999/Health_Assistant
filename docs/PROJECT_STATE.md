@@ -1,9 +1,40 @@
 # Current project state and handoff
 
-Conversation handoff updated: **2026-10-30**. Last code review: **2026-10-29**. Code baseline: **`d35b705`** (2026-09-25).
+Conversation handoff updated: **2026-11-29**. Last code review: **2026-10-29**. Code baseline: **`d35b705`** (2026-09-25); HEAD `b76138c` adds only docs/report/agent tooling.
 This is a repository snapshot, not a claim that hosted services are currently healthy.
 Start with this file and [KNOWLEDGE_GRAPH.md](KNOWLEDGE_GRAPH.md); then inspect only the
 files relevant to the task and changes since this baseline.
+
+## Report revision for faculty review (2026-11-29)
+
+- The project now runs on Windows (moved from Linux on 2026-11-21). No LaTeX is installed
+  locally; the report is compiled with the local Docker image `health-report-latex:local`
+  (TeX Live medium plus the needed packages). See `output/pdf/README.md`.
+- The report was revised against the department sample (`~/Downloads/ReportFinalProject (1)/main.tex`):
+  student/guide details filled (guide and HOD are the same person, Prof. C. P. Navdeti;
+  Director and Coordinator names taken from the sample), sample-style cover, certificate,
+  declaration and acknowledgment, report-preparation meta text removed, chapters expanded
+  (named previous solutions, numbered gaps, development stages, UI description, real code
+  excerpts, test Result column, recommendations list, more external references).
+  The result is a 48-page PDF; screenshots appear only if their files exist.
+- Diagrams were left unchanged; the user plans to redraw them in a UML/diagram tool.
+- Fresh checks 2026-11-29: backend `pytest -m "not live"` 275 passed, 7 skipped (retriever
+  tests; local DB empty), frontend Vitest 16 passed, frontend build passed.
+- Corpus check: manifest and `data/raw/` still hold the original 50 documents; the local
+  Docker database has the schema but 0 documents. No post-report corpus additions were found.
+- Still open: project dates, submission date, signatures, optional screenshots, diagrams.
+- Later on 2026-11-29: corpus re-ingested into the local Docker DB (50 documents, 169
+  chunks; the 3 Sep benchmark store had 168). Retriever tests now pass (8/8). A fifth
+  screenshot slot `05-educational.png` was added to Chapter 5. VS Code LaTeX Workshop is
+  configured in `.vscode/settings.json` to build via the Docker image.
+- Diagrams replaced with TikZ sources in `output/pdf/figures/tikz/` (workflow, lifecycle,
+  architecture, ER, Level-1 DFD, UML use case), styled after the department sample but
+  drawn from the real code and schema. The sample's own diagrams carry Google C2PA
+  "Created by Google Generative AI" metadata; ours are vector TikZ with no such metadata.
+  Five screenshots are in Chapter 5; the report is 50 pages.
+- Windows Smart App Control intermittently blocked `cryptography`'s `_rust.pyd` when
+  starting uvicorn ("An Application Control policy has blocked this file"); simply
+  retrying worked.
 
 ## Latest conversation decisions (2026-10-30)
 

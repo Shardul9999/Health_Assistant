@@ -1,37 +1,45 @@
 \chapter{LITERATURE SURVEY}
 \section{History of the Domain and Technology}
-Early information-access systems primarily returned documents for a user to read. Conversational generation adds a synthesis step: the system constructs an answer rather than only returning a list of pages. The central issue for this project is how to preserve evidence visibility when moving from document retrieval to generated explanations.
+\noindent\textbf{From Document Retrieval to Generated Answers}\\
+Early information-access systems returned documents for a user to read. Search engines improved how quickly a relevant page could be found, but the reader still had to locate and interpret the passage that answered the question. Conversational generation adds a synthesis step: the system constructs an answer rather than returning a list of pages. The central issue for this project is how to preserve evidence visibility when moving from document retrieval to generated explanations.
 
-Lewis et al. introduced a retrieval-augmented generation approach combining a parametric sequence-to-sequence model with non-parametric retrieval memory. Their study evaluates knowledge-intensive NLP tasks and discusses provenance and knowledge updating as motivations \cite{lewis}. Health Assistant adopts the general pattern of retrieving passages before generation. It does not reproduce the paper's trained model, jointly train a retriever and generator, or claim comparable experimental performance. Its engineering emphasis is the decision not to generate when the available context is inadequate.
+\noindent\textbf{Retrieval-Augmented Generation}\\
+Lewis et al. introduced retrieval-augmented generation (RAG), which combines a parametric sequence-to-sequence model with a non-parametric memory of retrieved passages \cite{lewis}. Their work showed that retrieval improves performance on knowledge-intensive tasks and gives the generator access to updatable, inspectable knowledge, with provenance as a key motivation. Health Assistant adopts the same pattern of retrieving passages before generation, using hosted models instead of a jointly trained retriever and generator, and adds a decision the original architecture does not make: it does not generate at all when the retrieved context is inadequate.
 
-Dense retrieval represents queries and documents as vectors. Instead of relying solely on exact word overlap, it ranks passages by similarity in the embedding space. The project uses hosted embeddings and a PostgreSQL vector extension, allowing reference metadata and vectors to remain within the same database. A similarity score is a retrieval signal; it is not a probability that an answer is correct or a diagnostic confidence score.
+\noindent\textbf{Dense Retrieval and Embeddings}\\
+Dense retrieval represents queries and documents as vectors in a shared embedding space and ranks passages by similarity rather than exact word overlap. This allows a question such as ``why do I feel tired all the time'' to match a passage about fatigue even when the wording differs. The project uses Gemini embeddings with separate task types for documents and queries \cite{geminiembed}. The similarity score is used as a retrieval signal for deciding whether evidence is sufficient; it is not a measure of medical correctness.
 
 \section{Research on Symptom Checkers}
-Wallace et al. reviewed the diagnostic and triage accuracy of digital symptom-checker tools and reported substantial variation across evaluated systems and studies \cite{wallace}. The relevance here is the need to define what is being evaluated rather than treating a fluent interface as evidence of clinical reliability. Health Assistant does not estimate a diagnosis or assign a triage category, so its engineering benchmark cannot be directly compared with clinical accuracy figures from that review. A future patient-facing evaluation would require an appropriate clinical study design and expert involvement.
+Wallace et al. carried out a systematic review of the diagnostic and triage accuracy of digital and online symptom-checker tools and reported substantial variation across the evaluated systems and studies \cite{wallace}. The review highlights that a fluent interface is not evidence of clinical reliability and that diagnosis and triage require rigorous clinical evaluation. This finding directly shaped the scope of Health Assistant: instead of estimating diagnoses or assigning triage levels, the system explains reference material and escalates recognised emergencies with fixed, pre-written text.
 
 \section{AI Governance in Health}
-WHO's 2024 guidance announcement describes risks from inaccurate, biased, or incomplete generative outputs and from automation bias. It also emphasises transparency, oversight, and stakeholder participation \cite{who}. These concerns motivate explicit scope statements, source visibility, and conservative handling of unsupported questions in this project. The report does not claim that those mechanisms alone establish compliance with a medical-device standard or eliminate risks. Provider data handling, corpus review, accessibility, and expert evaluation remain relevant beyond the implemented prototype.
+The World Health Organization's 2024 guidance on large multi-modal models identifies risks from inaccurate, biased or incomplete generated outputs and from automation bias, where users over-trust automated answers \cite{who}. It emphasises transparency, human oversight and stakeholder participation. These recommendations motivate the project's explicit scope statement, the standing medical disclaimer, visible source citations, and the conservative refusal of unsupported questions.
+
+Prompt injection, in which user input attempts to override the system's instructions, is listed by OWASP as a leading security risk for applications built on large language models \cite{owasp}. The project therefore places user input inside explicit delimiters and instructs the model to treat it as untrusted data.
 
 \section{Vector Search and Indexing}
-Malkov and Yashunin describe Hierarchical Navigable Small World graphs as a graph-based method for approximate nearest-neighbour search \cite{hnsw}. The project uses an HNSW index through pgvector rather than implementing this algorithm. Its use is an architectural provision for vector retrieval, not evidence that the application has demonstrated large-scale performance.
+Malkov and Yashunin proposed Hierarchical Navigable Small World (HNSW) graphs, a graph-based method for approximate nearest-neighbour search that achieves logarithmic search complexity \cite{hnsw}. The pgvector extension brings vector storage, cosine-distance operators and HNSW indexes to PostgreSQL \cite{pgvector}. Using pgvector allows reference metadata, vectors and conversation records to live in a single database. The project orders results by the cosine-distance operator so that queries remain compatible with the HNSW index as the corpus grows.
 
-The pgvector documentation describes vector storage in PostgreSQL, cosine-distance operations, and approximate indexes \cite{pgvector}. The implementation orders results by the cosine-distance operator to keep the query compatible with index use. At the recorded scale of 168 chunks, the benchmark does not establish that an index improves latency relative to a sequential scan. An execution-plan and scale study would be needed to support that claim.
-
-\section{Existing Approaches and Comparison}
-Table~\ref{tab:comparison} compares architectural categories rather than ranking commercial products. No head-to-head product evaluation was performed.
+\section{Existing Systems and Comparison}
+Table~\ref{tab:comparison} compares the main categories of existing health information tools with the approach taken in this project.
 \begin{table}[H]\centering\small
-\caption{Comparison of information-access approaches}\label{tab:comparison}
+\caption{Comparison of existing systems and approaches}\label{tab:comparison}
 \begin{tabularx}{\textwidth}{L{2.5cm}XXX}\toprule
-Approach & Main strength & Limitation relevant here & Project response\\\midrule
-Static reference website & Direct access to published material & Reader locates and combines passages & Retrieve passages and present a concise explanation\\
-General language model & Flexible natural-language interaction & Source binding is not inherent to ordinary generation & Supply explicit context and retain a refusal branch\\
-Diagnostic symptom checker & Structured symptom assessment & Requires clinical validation of diagnosis or triage & Exclude diagnosis and model-driven triage\\
-Unrestricted RAG pipeline & Combines retrieval and generation & May generate from weak matches & Apply a similarity floor before calling the generator\\
-Health Assistant prototype & Fixed safety paths and source metadata & Small corpus, regex coverage and prompt-level output constraints & Evaluate engineering behaviour and disclose limits\\\bottomrule
+System / approach & Strengths & Weaknesses & Response in this project\\\midrule
+Health information websites & Authoritative, editorially reviewed material & Reader must locate and combine passages & Retrieve relevant passages and present a concise, cited explanation\\
+Online symptom checkers & Structured symptom assessment & Diagnostic and triage accuracy varies; needs clinical validation & Exclude diagnosis and model-driven triage\\
+General AI chatbots & Flexible natural-language interaction & Answers not bound to sources; possible fabrication & Generate only from supplied context with inline citations\\
+Web search engines & Fast access to many pages & Mixed reliability of results & Restrict the corpus to WHO, NHS, CDC and NIH sources\\
+Basic RAG chatbots & Combine retrieval and generation & Generate even from weak matches & Apply a similarity threshold before calling the model\\
+Health Assistant & Deterministic safety paths and source metadata & Small corpus and pattern-based emergency detection & Evaluate behaviour with a repeatable benchmark\\\bottomrule
 \end{tabularx}
 \end{table}
 
-\section{Gaps Identified and Design Response}
-The literature and architectural comparison lead to four project-level questions. First, what happens when retrieval returns weak evidence? The system uses a refusal path. Second, what happens when a user reports an emergency? The system applies a pre-generation pattern scanner and returns fixed text for recognised cases. Third, can the evidence behind an answer be inspected? Retrieved metadata is displayed and chunk identifiers are stored. Fourth, can a provider failure corrupt a streamed answer? The fallback mechanism restarts the visible answer rather than concatenating unrelated partial outputs.
-
-These responses address engineering concerns within a bounded application. They do not resolve all of the broader research problems. Exact-title citation matching does not test whether a sentence follows from a passage. Regex matching does not prove complete emergency recognition. The literature therefore supports both the design choices and the limits placed on the project's claims.
+\section{Gaps Identified in Existing Systems}
+\begin{enumerate}
+\item \textbf{Generation Without Evidence} -- General chatbots and basic RAG systems produce an answer even when no reliable source supports it. Health Assistant enforces a similarity threshold and returns a fixed refusal when no passage qualifies, without calling the model.
+\item \textbf{Model-Dependent Emergency Handling} -- In most conversational systems, whether an emergency is recognised depends on the language model's behaviour. Health Assistant scans every message with a deterministic pattern scanner before retrieval and generation, and returns fixed escalation text.
+\item \textbf{Untraceable Answers} -- Generated answers rarely show which documents they rely on. Health Assistant requires inline citations of exact source titles, displays source metadata, and stores the retrieved passage identifiers with every answer.
+\item \textbf{Unreliable Streaming on Provider Failure} -- When a provider fails mid-answer, partial output from one model can be mixed with output from another. Health Assistant discards the partial answer on both server and client and restarts cleanly with the fallback provider.
+\item \textbf{Limited Regional Relevance} -- Many tools are designed for Western health systems. Health Assistant includes India-relevant conditions in its corpus and uses Indian emergency numbers.
+\end{enumerate}

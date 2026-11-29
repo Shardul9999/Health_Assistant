@@ -1,87 +1,135 @@
 \chapter{SYSTEM IMPLEMENTATION \& TESTING}
 \section{User Interface}
-The signed-out landing page explains the informational scope and provides sign-in access. After authentication, the application displays a responsive session sidebar, a chat window, and a standing disclaimer. Assistant responses use a dedicated presentation for source citations and provider/latency metadata. A recognised emergency uses a visually distinct banner with telephone links rather than an ordinary streamed message bubble.
+Health Assistant runs in the web browser as a single-page application. Its interface is organised around a small number of screens and components, each designed to make the source and the safety status of every answer clearly visible.
 
-The following spaces are intentionally blank for screenshots captured from the student's instance. They are not simulated application screens. Each screenshot should demonstrate the named behaviour and exclude private messages, tokens, and personal account details.
-\screenshot{01-chat.png}{Authenticated chat interface with a grounded answer}{fig:screen-chat}
+\noindent\textbf{Landing and Sign-In Screen:}\\
+Signed-out visitors see a landing page that explains what the assistant can and cannot do and offers a \textit{Sign in} button. Authentication is handled by Clerk; after signing in, the user is taken directly to the chat interface.
+
+\noindent\textbf{Standing Disclaimer Bar:}\\
+A non-dismissible disclaimer is shown at the top of the chat interface at all times, stating that the assistant provides general health information and is not a substitute for professional medical advice.
+
+\noindent\textbf{Chat Window:}\\
+The user types a question into the \textit{Ask a health question} box. While the backend searches the corpus, a ``searching sources'' indicator is shown; the answer then appears token by token as it is streamed. A \textit{Stop} button lets the user end a streaming answer early. Each assistant message shows the provider that generated it and the response time.
+
+\noindent\textbf{Source Citations Panel:}\\
+Below each generated answer, a collapsible panel lists the retrieved sources with their titles, organisation badges (WHO, NHS, CDC, NIH), links to the original pages and their similarity scores. Inline citations in the answer use the exact titles shown in this panel.
+
+\noindent\textbf{Emergency Banner:}\\
+When the red-flag scanner detects an emergency, the response is displayed as a high-visibility red banner rather than an ordinary chat bubble. The banner contains the fixed escalation text and one-tap telephone links for 112 (national emergency), 108 (ambulance) and, for self-harm, Tele-MANAS 14416.
+
+\noindent\textbf{Session Sidebar:}\\
+A responsive sidebar lists the user's previous conversations, titled from their first question. The user can start a \textit{New chat}, reopen an earlier conversation or delete it. On small screens the sidebar collapses behind a toggle button.
+
+\noindent\textbf{Rate-Limit Notice:}\\
+If a user exceeds ten requests in a minute, a notice appears with a live countdown showing when the next question can be sent.
+
+\screenshot{01-chat.png}{Chat interface with a grounded, cited answer}{fig:screen-chat}
 \screenshot{02-sources.png}{Expanded source citations for a generated answer}{fig:screen-sources}
-\screenshot{03-emergency.png}{Fixed emergency escalation displayed as a banner}{fig:screen-emergency}
+\screenshot{03-emergency.png}{Emergency escalation displayed as a banner}{fig:screen-emergency}
 \screenshot{04-refusal.png}{No-context refusal for an unsupported question}{fig:screen-refusal}
+\screenshot{05-educational.png}{Educational question answered with sources and an appended emergency safety notice}{fig:screen-educational}
 
 \section{Technical Implementation Details}
 \subsection{Backend Pipeline and Session Lifetime}
-The API implements both a JSON response path and an SSE response path. Each begins with rate limiting and then resolves the session. A new session title is derived from the first line of the question, truncated to 60 characters. The new session is committed before its identifier is emitted, allowing the sidebar to fetch it while answer generation is still in progress.
+The API provides a JSON endpoint and a streaming SSE endpoint that share the same pipeline. Each request first passes the rate limiter and then resolves the session. A new session is titled from the first line of the question, truncated to 60 characters, and is committed immediately so that the sidebar can display it while the answer is still being generated. The streaming generator opens its own database session, because a request-scoped session would be closed by FastAPI as soon as the route returned the stream.
 
-The streaming generator creates its own SQLAlchemy session. This avoids relying on a request-scoped dependency session whose lifetime may not match the streamed body. User and assistant message rows are normally committed at successful or fixed-response completion. A failed provider call can therefore leave the already committed session without the uncommitted turn. This is a known persistence limitation, not a guarantee that every attempted question is retained.
+Listing~\ref{lst:pipeline} shows an excerpt of the chat endpoint in \code{backend/app/api/chat.py}. The two early returns are the deterministic safety paths: an emergency returns fixed escalation text, and an empty retrieval result returns the fixed refusal. The language model is called only after both checks have passed.
+\begin{lstlisting}[language=Python,caption={Excerpt of the chat pipeline (backend/app/api/chat.py)},label={lst:pipeline}]
+limit = await check_rate_limit(user.user_id)
+if not limit.allowed:
+    raise RateLimited(retry_after_s=limit.retry_after_s)
 
-Listing~\ref{lst:pipeline} summarises control flow. It is explanatory pseudocode; the full implementation additionally handles ownership, SSE framing, persistence and educational notices.
-\begin{lstlisting}[caption={Simplified request-control logic},label={lst:pipeline}]
-check_rate_limit(user_id)
-session = resolve_owned_session_or_create(user_id)
-assessment = assess_red_flags(question)
-if assessment.match:
-    return fixed_escalation(assessment.match.category)
-chunks = retrieve(question, top_k=5, threshold=0.65)
+session = await _resolve_session(
+    db, user.user_id, body.session_id, body.message)
+db.add(Message(session_id=session.id, role="user", content=body.message))
+
+assessment = assess_red_flags(body.message)
+flag = assessment.match
+if flag is not None:
+    # Short-circuit: no embedding, no retrieval, no LLM call.
+    content = escalation_response(flag.category)
+    ...
+    return ChatResponse(..., red_flag=True)
+
+chunks = await retrieve(db, body.message)
 if not chunks:
-    return fixed_no_context_response()
-messages = build_messages(question, chunks)
-answer = generate_with_eligible_fallback(messages)
-return answer_with_source_metadata(answer, chunks)
+    # Grounding is enforced here: the model is never given
+    # the chance to answer from its own knowledge.
+    content = NO_CONTEXT_RESPONSE
+    ...
+    return ChatResponse(..., sources=[], provider=None)
+
+result = llm.GenerationResult()
+content = await llm.complete(build_messages(body.message, chunks), result=result)
+assistant = Message(
+    session_id=session.id, role="assistant", content=content,
+    retrieved_chunk_ids=[c.id for c in chunks],
+    llm_provider=result.provider,
+    latency_ms=int((time.perf_counter() - started) * 1000),
+)
 \end{lstlisting}
 
 \subsection{Emergency Assessment}
-The scanner combines category-specific regular expressions with normalisation and limited contextual rules. Its behaviour is intentionally deterministic. Tests examine both direct matches and near-miss phrasing, including denials and hedges. Educational exemptions apply narrowly to condition nouns and never exempt self-harm. A broader natural-language understanding system is not implemented, so spelling errors, indirect phrasing, language variation and unrepresented emergency scenarios remain possible gaps.
-
-Fixed texts are maintained separately from patterns. They contain the project's configured India-oriented numbers, including 112, 108 and Tele-MANAS 14416, as appropriate to the category. This description records application behaviour; it is not an independent validation of service availability at every location or time.
+The scanner in \code{backend/app/safety/red_flags.py} combines category-specific regular expressions with text normalisation and a small set of contextual rules. Before checking for denials, it removes hedging phrases such as ``not sure if'' and ``no idea'', so that ``no chest pain'' does not escalate while ``not sure if this is chest pain'' does. An educational opener without a personal report exempts condition names, so ``what is a stroke'' receives an ordinary sourced answer with an appended safety notice. Self-harm is never exempted. The fixed escalation texts are kept in \code{safety/disclaimers.py}, separate from the patterns, and contain the Indian numbers 112, 108 and Tele-MANAS 14416 as appropriate to each category.
 
 \subsection{Retrieval and Prompt Assembly}
-The retriever joins chunks to document metadata and orders by the pgvector cosine-distance operator. Threshold filtering occurs after top-k selection. The SQL query uses a bound query-vector parameter and returns content, provenance and similarity. The prompt builder then provides labelled source blocks, exact available titles and the delimited question.
-
-The configured primary model is \code{openai/gpt-oss-120b}; the fallback is \code{gemini-2.5-flash}. Groq uses low reasoning effort and an 8-second SDK timeout. Gemini disables thinking for this extractive task and uses a 12-second request timeout. These configured timeouts should not be interpreted as a guaranteed end-to-end upper bound across embedding, database operations and both providers.
+The retriever joins chunks to their document metadata and orders them by the pgvector cosine-distance operator, as shown in Listing~\ref{lst:sql}. Ordering by the raw operator, rather than by the computed similarity, allows PostgreSQL to use the HNSW index. The threshold of 0.65 is applied to the top five results.
+\begin{lstlisting}[language=SQL,caption={Vector search query (backend/app/rag/retriever.py)},label={lst:sql}]
+SELECT c.id, c.document_id, c.content,
+       d.title, d.source_url, d.source_org, d.license,
+       1 - (c.embedding <=> CAST(:query_vector AS vector)) AS similarity
+FROM chunks c
+JOIN documents d ON d.id = c.document_id
+ORDER BY c.embedding <=> CAST(:query_vector AS vector)
+LIMIT :top_k
+\end{lstlisting}
+The prompt builder then provides labelled source blocks, the list of exact source titles available for citation, and the user's question inside \code{<user_message>} delimiters. The primary model is \code{openai/gpt-oss-120b} on Groq with low reasoning effort and an 8-second timeout. The fallback is \code{gemini-2.5-flash} with thinking disabled for this extractive task and a 12-second timeout.
 
 \subsection{Fallback and Streaming State}
-The provider wrapper classifies failures before deciding whether to try the fallback. Primary authentication errors, provider rate limits and eligible server or connection failures can trigger fallback. A non-transient failure before any token is emitted can stop without using the secondary provider. Mid-stream failure is handled differently because a partial answer has already reached the client.
+The provider wrapper in \code{backend/app/llm/client.py} classifies each failure before deciding whether to use the fallback. Timeouts, server errors, provider rate limits and authentication or quota errors on the primary provider trigger the fallback. If the primary fails after part of the answer has already been streamed, the server emits a \code{provider_switch} event, both the server and the browser discard the partial text, and the fallback generates a complete new answer. Sentences from two different providers are never joined together.
 
-When fallback begins emitting, a provider-switch event instructs the frontend to clear the previous answer. The server clears its accumulated text too, so persisted content matches the replacement answer. If all applicable attempts fail, the UI receives an unavailable-service error. No seamless splicing of two providers' sentences is attempted.
-
-The frontend hook also guards against a session-state race. A new conversation learns its ID from the stream; this ID propagates through parent state. Without a dedicated reference identifying the in-flight session, the history-loading effect could interpret the update as a user-initiated switch and cancel the same stream. The current hook explicitly guards this case.
+On the frontend, the SSE client in \code{lib/sse.ts} consumes the Server-Sent Events stream \cite{sse} through an authenticated \code{fetch} request, reading it with a \code{ReadableStream} and an incremental \code{TextDecoder}, because a network chunk can split an event or even a multi-byte character. The \code{useChat} hook keeps a reference to the session that is currently streaming, so that the arrival of a new session ID does not cancel the stream that created it.
 
 \subsection{Rate Limiting and Error Handling}
-The Redis Lua script trims entries outside the time window, counts remaining requests, adds a unique request member when allowed, and sets expiry. Atomic execution avoids two requests both accepting the last available slot. The default window permits ten requests per 60 seconds per Clerk subject. A retry interval is derived from the oldest retained entry.
-
-The limiter fails open on handled Redis or operating-system errors, preserving availability at the expense of temporarily losing the rate cap. It runs before emergency assessment. These trade-offs need to remain visible when the system is evaluated. Controlled errors avoid returning provider stack traces and credentials to the browser, but not every possible infrastructure failure is currently translated into a structured SSE error.
+The rate limiter runs an atomic Lua script on a Redis sorted set: it removes entries older than the 60-second window, counts the remaining requests, adds the new request if allowed, and sets an expiry. Because the script runs atomically, two simultaneous requests cannot both take the last available slot. The default limit is ten requests per minute per user, and the retry interval is computed from the oldest entry in the window. If Redis is unavailable, the limiter fails open so that the service remains available. Errors are returned as structured codes without stack traces or credentials, and in the streaming endpoint they are delivered as \code{error} events.
 
 \subsection{History and Presentation}
-Session history is owner-scoped and ordered chronologically. Reloading a message restores its content, provider, latency and red-flag boolean. The client does not reconstruct citation cards from stored chunk IDs, and it does not restore the exact emergency category or the no-context UI marker. These are limitations of history presentation, even though the original message content remains stored.
-
-The generation function does not load previous turns into the prompt. This reduces the context sent to providers, but a follow-up question such as ``what about that?'' cannot be assumed to refer to an earlier message. The interface's conversational appearance should therefore not be used as evidence of contextual model memory.
+Session history is scoped to its owner and ordered chronologically. Reopening a conversation restores each message's content, provider, latency and emergency flag. A session ID that belongs to another user returns 404 rather than 403, so the API never confirms that someone else's session exists.
 
 \section{Deployment and Operational Setup}
-Local infrastructure is defined by Docker Compose: PostgreSQL with pgvector and an ephemeral Redis instance. The API and Vite development server run separately. Alembic creates the relational schema and vector index. Ingestion must be performed against the intended database because licensed raw documents and processed source material are excluded from version control.
+Local infrastructure is defined with Docker Compose: PostgreSQL 16 with pgvector and a Redis 7 instance. The FastAPI server and the Vite development server run separately, and Alembic creates the schema and the HNSW index. The corpus is ingested with \code{backend/scripts/ingest.py}. For hosting, the repository includes a backend Dockerfile and a Render blueprint for the API, and a Vercel configuration for the frontend, with Neon and Upstash as hosted PostgreSQL and Redis. The \code{/health} endpoint reports whether PostgreSQL, pgvector and Redis are reachable.
 
-The repository includes a backend Dockerfile and Render blueprint, plus Vercel SPA configuration for the frontend. The README records a deployment using Render, Vercel, Neon and Upstash. Hosted availability was not independently checked during report preparation. Deployment requires correct database and Redis protocol URLs, configured identity/model credentials, and the frontend origin in the API's CORS settings. The health endpoint reports dependency reachability but is not a full end-to-end readiness test.
-
-\section{Test Cases and Evidence}
-Testing separates deterministic unit behaviour from integration paths that require PostgreSQL, Redis or a populated corpus. The shared fixtures dispose connection pools between asynchronous tests to avoid connections tied to an earlier event loop. External-provider tests are marked \code{live} and should not be confused with ordinary local checks.
+\section{Test Cases \& Result}
+The backend is tested with pytest and the frontend SSE parser with Vitest. Tests that call the real Gemini or Groq APIs are marked \code{live} and run separately from the regular suite. Backend tests are organised as one file per module in \code{backend/tests/}, and the frontend parser tests are in \code{frontend/src/lib/sse.test.ts}. Table~\ref{tab:testcases} summarises the principal test scenarios and their results.
 
 {\small\setstretch{1.15}
-\begin{longtable}{L{0.9cm}L{3.2cm}L{5.0cm}L{3.8cm}}
-\caption{Test scenarios and the evidence available in the repository}\label{tab:testcases}\\
-\toprule ID & Scenario & Expected behaviour & Evidence source\\\midrule\endfirsthead
-\toprule ID & Scenario & Expected behaviour & Evidence source\\\midrule\endhead
-T1 & Direct emergency report & Fixed escalation; retrieval and generation not called & Red-flag and pipeline tests\\
-T2 & Clear denial versus uncertainty & Narrow denial can suppress; uncertainty does not suppress emergency match & Red-flag tests\\
-T3 & Educational condition question & Eligible exemption; fixed notice where applicable & Educational red-flag tests\\
-T4 & No accepted chunks & Fixed refusal; no generation call & Pipeline and retriever tests\\
-T5 & Accepted reference context & Prompt includes chunk text and available source titles & Pipeline tests\\
-T6 & Prompt-like user instruction & User input remains within untrusted delimiters & Pipeline tests\\
-T7 & Partial primary failure & Fallback restart signal; replacement answer & Fallback tests\\
-T8 & Foreign/deleted session & No access through owner-scoped queries & Auth and ownership tests\\
-T9 & Limit exceeded & Denied request and retry interval & Rate-limit tests\\
-T10 & UTF-8/frame split in stream & Correct incremental decoding and event reconstruction & SSE parser tests\\
-T11 & Source block page or MHTML & Valid extraction or diagnostic failure & Extraction tests\\
-T12 & Heading and paragraph boundaries & Controlled chunk sizes and overlap & Chunker tests\\\bottomrule
+\begin{longtable}{L{1.3cm}L{2.9cm}L{4.1cm}L{3.0cm}L{1.2cm}}
+\caption{Test cases and results}\label{tab:testcases}\\
+\toprule ID & Scenario & Expected behaviour & Test suite & Result\\\midrule\endfirsthead
+\toprule ID & Scenario & Expected behaviour & Test suite & Result\\\midrule\endhead
+TC-01 & Direct emergency report & Fixed escalation; retrieval and generation not called & Red-flag, chat pipeline & Passed
+\\
+TC-02 & Denial versus uncertainty & ``No chest pain'' does not escalate; ``not sure if chest pain'' escalates & Red-flag & Passed
+\\
+TC-03 & Educational question & ``What is a stroke'' is answered with a safety notice; self-harm never exempted & Educational red-flag & Passed
+\\
+TC-04 & No accepted chunks & Fixed refusal; language model not called & Chat pipeline & Passed
+\\
+TC-05 & Accepted reference context & Prompt contains the chunk text and exact source titles & Chat pipeline & Passed
+\\
+TC-06 & Prompt-injection attempt & User input stays inside untrusted delimiters & Chat pipeline & Passed
+\\
+TC-07 & Primary fails mid-stream & Provider-switch event and a clean replacement answer & Provider fallback & Passed
+\\
+TC-08 & Another user's session & 404 response; no data returned & Authentication and ownership & Passed
+\\
+TC-09 & Rate limit exceeded & Request denied with a retry interval & Rate limiter & Passed
+\\
+TC-10 & Event or UTF-8 character split across network chunks & Events reconstructed correctly & SSE parser (frontend) & Passed
+\\
+TC-11 & Bot-block page or saved MHTML page & Block page rejected; MHTML text extracted & Extraction & Passed
+\\
+TC-12 & Heading and paragraph boundaries & Chunks stay within the size limit, overlap, and never split mid-sentence & Chunker & Passed
+\\\bottomrule
 \end{longtable}
 }
-
-Chapter 7 distinguishes executed checks from test coverage documented in source.

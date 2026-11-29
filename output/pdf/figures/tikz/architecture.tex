@@ -1,0 +1,32 @@
+% Layered architecture of Health Assistant.
+\begin{tikzpicture}[dg, x=1cm, y=1cm]
+  \fill[dgPanel, rounded corners=6pt] (-0.3,0.95) rectangle (14.7,-10.65);
+  \node[font=\sffamily\LARGE, text=dgNavy] at (7.2,0.35) {Health Assistant: Layered Architecture};
+
+  % Presentation layer
+  \node[layer, minimum width=14.4cm, minimum height=2.35cm, anchor=north west] at (0,-0.3) {};
+  \node[layertitle] at (7.2,-0.7) {Presentation Layer (Browser)};
+  \foreach \i/\t in {0/{React 18},1/{TypeScript},2/{Vite},3/{Tailwind CSS}}
+    \node[comp, minimum width=3.05cm] at (0.3+1.525+\i*3.45,-1.82) {\t};
+
+  % Application layer
+  \node[layer, minimum width=14.4cm, minimum height=2.35cm, anchor=north west] at (0,-3.4) {};
+  \node[layertitle] at (7.2,-3.8) {Application Layer (FastAPI)};
+  \foreach \i/\t in {0/{REST + SSE\\API},1/{Clerk JWT\\Auth},2/{Rate Limit +\\Red-Flag Scan},3/{RAG\\Retriever},4/{LLM Client\\(fallback)}}
+    \node[comp, minimum width=2.5cm, text width=2.35cm, font=\sffamily\footnotesize] at (0.3+1.25+\i*2.7,-4.93) {\t};
+
+  % Data layer (left) and external services (right)
+  \node[layer, minimum width=7.0cm, minimum height=3.75cm, anchor=north west] at (0,-6.55) {};
+  \node[layertitle] at (3.5,-6.95) {Data Layer};
+  \foreach \x/\y/\t in {1.85/-7.95/{PostgreSQL 16\\(4 tables)},5.15/-7.95/{pgvector\\HNSW Index},1.85/-9.2/{Redis 7\\(rate limits)},5.15/-9.2/{Reference Corpus\\(50 documents)}}
+    \node[comp, minimum width=3.1cm, text width=2.95cm, minimum height=1.05cm] at (\x,\y) {\t};
+
+  \node[layer, minimum width=7.0cm, minimum height=3.75cm, anchor=north west] at (7.4,-6.55) {};
+  \node[layertitle] at (10.9,-6.95) {External Services};
+  \foreach \x/\y/\t in {9.25/-7.95/{Clerk\\Identity},12.55/-7.95/{Gemini\\Embeddings},9.25/-9.2/{Groq LLM\\(primary)},12.55/-9.2/{Gemini LLM\\(fallback)}}
+    \node[comp, minimum width=3.1cm, text width=2.95cm, minimum height=1.05cm] at (\x,\y) {\t};
+
+  % double arrows between layers
+  \foreach \x in {1.825,5.275,8.725,12.175} \node[updown] at (\x,-2.88) {};
+  \foreach \x in {1.85,5.15,9.25,12.55} \node[updown] at (\x,-6.0) {};
+\end{tikzpicture}

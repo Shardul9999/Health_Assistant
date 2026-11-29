@@ -6,6 +6,9 @@
 \usepackage{mathptmx,setspace,graphicx,tikz,eso-pic,titlesec,tocloft}
 \usepackage{array,float,xurl,ragged2e,xcolor,listings,longtable,enumitem,booktabs,tabularx,amsmath}
 \usepackage[font=small,labelfont=bf,justification=centering]{caption}
+\usepackage[scaled=0.92]{helvet}
+\input{figures/tikz/styles}
+\newcommand{\tikzfigure}[3]{\begin{figure}[H]\centering{\setstretch{1}\resizebox{\linewidth}{!}{\input{figures/tikz/#1}}}\caption{#2}\label{#3}\end{figure}}
 \usepackage{hyperref}
 \hypersetup{colorlinks=true,allcolors=black,pdftitle={AI-Powered Health Symptom-Checker: Project Report},pdfauthor={}}
 \onehalfspacing
@@ -45,9 +48,9 @@
 \newcommand{\code}[1]{\nolinkurl{#1}}
 \newcommand{\blankfield}[1]{\mbox{\rule{#1}{0.4pt}}}
 \newcommand{\reportfigure}[4]{\begin{figure}[H]\centering\includegraphics[width=#3\textwidth,height=0.71\textheight,keepaspectratio]{figures/#1}\caption{#2}\label{#4}\end{figure}}
-\newcommand{\screenshot}[3]{\begin{figure}[H]\centering
-\IfFileExists{screenshots/#1}{\includegraphics[width=\textwidth,height=0.55\textheight,keepaspectratio]{screenshots/#1}}{\fbox{\begin{minipage}[c][6.1cm][c]{0.91\textwidth}\centering\textbf{Screenshot to be inserted}\\[8pt]#2\\[12pt]\small Image space intentionally left blank.\end{minipage}}}
-\caption{#2}\label{#3}\end{figure}}
+\newcommand{\screenshot}[3]{\IfFileExists{screenshots/#1}{\begin{figure}[H]\centering
+\includegraphics[width=\textwidth,height=0.55\textheight,keepaspectratio]{screenshots/#1}
+\caption{#2}\label{#3}\end{figure}}{}}
 \lstset{basicstyle=\ttfamily\footnotesize,breaklines=true,frame=single,backgroundcolor=\color{gray!5},columns=fullflexible,keepspaces=true,showstringspaces=false,aboveskip=10pt,belowskip=10pt}
 \input{metadata}
 \begin{document}
@@ -55,29 +58,26 @@
 \raggedbottom
 \begin{titlepage}
 \centering
-\vspace*{0.4cm}
-{\large Project Report On\par}\vspace{0.8cm}
-{\Large\bfseries AI-Powered Health Symptom-Checker\par}
-\vspace{0.25cm}
-{\large A Grounded Health Information Assistant\par}
-\vspace{0.9cm}
-{\large By\par}\vspace{0.25cm}
-{\large\bfseries\StudentName\par}
-{\small Student name\par}\vspace{0.15cm}
-{\large\RollNumber\par}{\small Roll / registration number\par}
-\vspace{0.7cm}
-{\large Under the guidance of\par}\vspace{0.3cm}
-{\large\bfseries\GuideName\par}{\small Project guide\par}
-\vspace{0.6cm}
+\vspace*{0.3cm}
+{\large Project Report On\par}
+\vspace{1.0cm}
+{\Large\bfseries ``AI-Powered Health Symptom-Checker:\\ A Grounded Health Information Assistant''\par}
+\vspace{1.1cm}
+{\large By\par}
+\vspace{0.2cm}
+{\large\bfseries\MakeUppercase{\StudentName}\par}
+{\large (\RollNumber)\par}
+\vspace{1.1cm}
+{\large Under the guidance of\par}
+{\large\bfseries\GuideName\par}
+\vspace{0.5cm}
 {\small Submitted to\par}
 {\large Department of Information Technology\par}
-\vspace{0.5cm}
-\includegraphics[width=0.29\textwidth,height=3cm,keepaspectratio]{figures/institute_logo.png}\par
-\vspace{0.5cm}
-{\large Shri Guru Gobind Singhji Institute of\\ Engineering and Technology\par}
+\vspace{0.8cm}
+\includegraphics[width=0.4\textwidth,height=4.2cm,keepaspectratio]{figures/institute_logo.png}\par
+\vspace{0.8cm}
+{\large Shri Guru Gobind Singhji Institute of Engineering and Technology\par}
 {\large Nanded -- 431606\par}
-\vspace{0.4cm}
-{\normalsize Academic Year: \AcademicYear\par}
 \end{titlepage}
 \pagenumbering{roman}
 \input{frontmatter}

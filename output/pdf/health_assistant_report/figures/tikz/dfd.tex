@@ -1,0 +1,64 @@
+% Level-1 data flow diagram (Yourdon processes, Gane-Sarson data stores).
+\begin{tikzpicture}[dg, x=1cm, y=1cm]
+  \fill[dgPanel, rounded corners=6pt] (-0.35,5.55) rectangle (15.0,-10.45);
+  \node[font=\sffamily\Large\bfseries, text=black!85] at (7.3,5.0) {Level-1 DFD: Health Assistant};
+
+  % ---- top row: identity, stores and model services
+  \node[entity] (clerk) at (0.7,3.0) {CLERK\\IDENTITY};
+  \datastore{d1}{2.15,3.0}{D1}{RATE-LIMIT LOG\\(Redis)}
+  \node[entity] (gem) at (7.3,3.0) {GEMINI\\EMBEDDING API};
+  \datastore{d2}{9.25,3.0}{D2}{DOCUMENTS \&\\CHUNKS}
+  \node[entity] (llm) at (13.8,3.0) {LLM PROVIDERS\\GROQ / GEMINI};
+
+  % ---- middle row: the question path
+  \node[entity, minimum width=1.4cm] (user) at (0.65,0) {USER};
+  \node[process] (p1) at (3.3,0)  {VERIFY \&\\RATE-LIMIT\\[1pt]\textmd{1.0}};
+  \node[process] (p2) at (6.75,0)  {RED-FLAG\\SCAN\\[1pt]\textmd{2.0}};
+  \node[process] (p3) at (10.2,0)  {RETRIEVE\\CONTEXT\\[1pt]\textmd{3.0}};
+  \node[process] (p4) at (13.65,0) {GENERATE\\ANSWER\\[1pt]\textmd{4.0}};
+
+  % ---- response row
+  \node[process] (p5) at (10.2,-3.4) {DELIVER \&\\RECORD\\[1pt]\textmd{5.0}};
+  \datastore{d3}{8.6,-5.65}{D3}{SESSIONS \&\\MESSAGES}
+
+  % ---- ingestion row (offline, operator-run)
+  \node[entity] (op) at (0.7,-7.45) {OPERATOR};
+  \node[process] (p6) at (4.0,-7.45) {INGEST\\CORPUS\\[1pt]\textmd{6.0}};
+  \datastore{d2b}{6.75,-7.45}{D2}{DOCUMENTS \&\\CHUNKS}
+  \node[entity] (gemb) at (4.0,-9.7) {GEMINI EMBEDDING API};
+
+  % ---- flows on the question path
+  \draw[flow] (user) -- node[flowlabel, above=6pt] {Question\\+ JWT} (p1);
+  \draw[flow] (p1) -- node[flowlabel, above=6pt] {Accepted\\question} (p2);
+  \draw[flow] (p2) -- node[flowlabel, above=6pt] {Non-emergency\\question} (p3);
+  \draw[flow] (p3) -- node[flowlabel, above=6pt] {Question +\\passages} (p4);
+
+  \draw[flow] (clerk) -- node[flowlabel, sloped, above=1pt] {JWKS keys} (p1);
+  \draw[flow, {Stealth[length=2.4mm,width=1.8mm]}-{Stealth[length=2.4mm,width=1.8mm]}]
+       (d1-id.south east) ++(0.35,0) coordinate (d1s) -- (d1s |- p1.north)
+       node[flowlabel, pos=0.45, right=2pt] {Request\\timestamps};
+  \draw[flow, {Stealth[length=2.4mm,width=1.8mm]}-{Stealth[length=2.4mm,width=1.8mm]}]
+       (gem.south east) -- node[flowlabel, pos=0.42, left=3pt] {Query text /\\query vector} (p3.north west);
+  \draw[flow] (d2.south west) ++(0.75,0) coordinate (d2s) -- node[flowlabel, pos=0.45, right=2pt] {Top-5\\chunks} (d2s |- p3.north east);
+  \draw[flow, {Stealth[length=2.4mm,width=1.8mm]}-{Stealth[length=2.4mm,width=1.8mm]}]
+       (p4.north) -- node[flowlabel, pos=0.5, left=2pt] {Prompt /\\tokens} (p4.north |- llm.south);
+
+  % ---- flows into the response process
+  \draw[flow] (p2.south east) -- node[flowlabel, sloped, below=1pt] {Escalation text} (p5.north west);
+  \draw[flow] (p3) -- node[flowlabel, right=2pt] {Refusal\\text} (p5);
+  \draw[flow] (p4.south west) -- node[flowlabel, sloped, below=1pt] {Answer tokens} (p5.north east);
+  \draw[flow] (p5) -- node[flowlabel, right=2pt] {Turns +\\audit fields} (p5 |- d3.north);
+  \draw[flow] (p5.west) -- (user.south |- p5.west)
+       node[flowlabel, pos=0.45, above=1pt] {SSE events: answer, sources, escalation or refusal}
+       -- (user.south);
+
+  % ---- ingestion flows
+  \draw[flow] (op) -- node[flowlabel, above=1pt] {Source\\files} (p6);
+  \draw[flow] (p6) -- node[flowlabel, above=1pt] {Documents +\\chunk vectors} (d2b-id.west);
+  \draw[flow, {Stealth[length=2.4mm,width=1.8mm]}-{Stealth[length=2.4mm,width=1.8mm]}]
+       (p6) -- node[flowlabel, right=2pt] {Chunk text /\\vectors} (gemb);
+
+  \node[font=\sffamily\scriptsize, text=black!70, align=left, anchor=west] at (7.0,-9.55)
+    {D2 and the Gemini Embedding API appear twice for readability.\\
+     Process 6.0 is run offline by the operator.};
+\end{tikzpicture}

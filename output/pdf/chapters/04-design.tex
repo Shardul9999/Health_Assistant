@@ -1,7 +1,7 @@
 \chapter{SYSTEM DESIGN}
 \section{System Architectural Overview}
 The system separates presentation, request processing, persistence, and external services. The browser sends an authenticated question to FastAPI. FastAPI applies policy and coordinates retrieval and generation; the browser never connects directly to the database or holds server-side model credentials. Figure~\ref{fig:architecture} shows the component boundaries.
-\reportfigure{architecture.pdf}{Implemented application architecture and external dependencies}{1}{fig:architecture}
+\tikzfigure{architecture}{Layered architecture of Health Assistant}{fig:architecture}
 
 The main request path is implemented in \code{backend/app/api/chat.py}. Authentication is supplied by \code{CurrentUser}, and the authenticated Clerk subject becomes the ownership key for sessions. Redis is used only for rate-limit state. PostgreSQL contains both reference material and durable conversation data, reducing the number of persistence systems needed by the prototype.
 
@@ -22,11 +22,23 @@ FR9 & Store messages and allow soft deletion of sessions & ORM models and sessio
 \end{tabularx}
 \end{table}
 
-Non-functional priorities include explainable control flow, limited leakage through error messages, consistent API contracts, reproducibility of corpus processing, and reasonable interactive latency. The implementation provides mechanisms relevant to these goals, but it does not establish service-level availability, clinical safety, or load-test capacity. Reliability of hosted dependencies remains outside the application's direct control.
+\begin{table}[H]\centering\small
+\caption{Non-functional requirements}\label{tab:nonfunctional}
+\begin{tabularx}{\textwidth}{L{3.2cm}X}\toprule
+Requirement & How it is addressed\\\midrule
+Safety & Emergency and no-context paths are deterministic and never call the language model\\
+Traceability & Every generated answer stores its retrieved chunk IDs, provider and latency\\
+Performance & Answers are streamed token by token; the emergency path responds without any model call\\
+Availability & Automatic fallback to a second generation provider; the rate limiter fails open if Redis is unavailable\\
+Security & JWT verification, owner-scoped session queries, and no internal error details returned to the browser\\
+Reproducibility & Manifest-driven corpus, content-hash ingestion and a scripted benchmark\\
+Maintainability & Modular packages for API, safety, retrieval, LLM providers and persistence, each with its own tests\\\bottomrule
+\end{tabularx}
+\end{table}
 
 \section{Database Design}
 The schema contains four main entities: \textit{Document}, \textit{Chunk}, \textit{Session}, and \textit{Message}. A document owns many chunks; a session owns many messages. The Clerk user is external and is represented locally by the subject string stored on the session. The diagram deliberately shows the message-to-chunk audit link as a logical reference, since the stored UUID array is not a foreign-key-enforced join table.
-\reportfigure{erdiagram.pdf}{Entity relationships and the logical audit reference}{1}{fig:er}
+\tikzfigure{erdiagram}{Entity-relationship diagram with crow's-foot notation}{fig:er}
 
 \begin{table}[H]\centering\small
 \caption{Data dictionary for principal entities}\label{tab:dictionary}
@@ -39,17 +51,17 @@ Message & ID, session ID, role, content, chunk IDs, provider, latency, red-flag 
 \end{tabularx}
 \end{table}
 
-Soft deletion marks a session's deletion timestamp and hides it from normal queries. It is not physical erasure of the stored messages. Fixed emergency or refusal responses can have a null provider and no retrieved chunk IDs. Generated responses retain the retrieved set, not a sentence-by-sentence mapping of claims to chunks. Forced corpus replacement may invalidate old chunk references, so the audit trail should not be described as immutable evidence preservation.
+Deleting a session is a soft delete: the session's deletion timestamp is set and it is hidden from all normal queries, while the records are retained. Fixed emergency and refusal responses have no provider and no retrieved chunk IDs, because no model or retrieval was involved. Generated responses store the full set of retrieved chunk IDs, which allows any answer to be traced back to the passages it was based on.
 
 \section{Data Flow Diagram}
 Figure~\ref{fig:dfd} is a logical data-flow view. It distinguishes the corpus preparation process from the online question path. Source ingestion is an operator-run command-line workflow; ordinary users do not upload reference material through the chat interface.
-\reportfigure{dfd.pdf}{Logical data flows for ingestion, question processing and history}{1}{fig:dfd}
-The incoming question is sent to the embedding service only after the safety gate passes. Accepted passages and the question are then sent to a generation provider. Recognised emergency reports bypass both calls. Redis holds timestamped request entries rather than medical reference content or durable conversation records. The browser receives answer events and citation metadata, while PostgreSQL retains the persisted conversation.
+\tikzfigure{dfd}{Level-1 data flow diagram for question processing and corpus ingestion}{fig:dfd}
+Processes 1.0 to 5.0 handle a question; process 6.0 is the offline ingestion run by the operator. D1 is the Redis rate-limit log, D2 holds documents and chunk vectors, and D3 holds sessions and messages. The incoming question is sent to the embedding service only after the safety gate passes. Accepted passages and the question are then sent to a generation provider. Recognised emergency reports bypass both calls. Redis holds timestamped request entries rather than medical reference content or durable conversation records. The browser receives answer events and citation metadata, while PostgreSQL retains the persisted conversation.
 
 \section{Use Case Diagram}
 The primary actor is the authenticated user. The operator maintains the reference corpus and runs evaluations using scripts. The identity service and model services are supporting external actors. They are not application administrators with access to a management interface.
-\reportfigure{usecase.pdf}{Use cases within the implemented system boundary}{1}{fig:usecase}
-A user can ask a question, inspect sources, stop the visible stream, revisit a session, or delete a session from history. Depending on the request, asking a question can result in a sourced explanation, fixed escalation, refusal, or error. The operator can ingest permitted sources and run benchmark tooling. There is no implemented clinician dashboard, patient record integration, prescription module, or organisational administration panel.
+\tikzfigure{usecase}{UML use case diagram}{fig:usecase}
+A user can sign in, ask a question, inspect sources, stop a streaming answer, view earlier conversations or delete one. Receiving an emergency escalation and receiving a no-context refusal are modelled as \guillemotleft extend\guillemotright{} relationships of asking a question, because they replace the normal answer only under specific conditions. The operator can ingest permitted sources and run benchmark tooling. There is no implemented clinician dashboard, patient record integration, prescription module, or organisational administration panel.
 
 \section{API and Streaming Contract}
 \begin{table}[H]\centering\small
@@ -73,4 +85,4 @@ The streaming endpoint returns an HTTP stream before some pipeline outcomes are 
 \section{Security and Privacy Boundaries}
 JWT verification uses RS256 public keys from Clerk's JWKS endpoint and validates required time and subject claims. Session queries use the verified subject rather than a user-supplied ownership identifier. A foreign or missing session is intentionally indistinguishable through the ownership service's 404 response.
 
-Secrets are environment-configured and are not part of this report. CORS allows configured frontend origins. Logging associates requests with request and user identifiers. These mechanisms do not constitute a complete security audit. Questions that pass the safety scanner are sent to hosted embedding and potentially generation services, and chat content is stored in PostgreSQL. A production deployment would need explicit decisions about consent, retention, access review, deletion, and provider processing terms. The system is not claimed to be anonymous, fully local, or formally privacy-certified.
+API keys and database credentials are supplied through environment variables and never reach the browser. CORS allows only the configured frontend origins. Structured logs associate each request with a request ID and user ID for troubleshooting. User input is placed inside explicit delimiters in the prompt and treated as untrusted data, which reduces the risk of prompt injection \cite{owasp}. Questions that pass the safety scanner are sent to the hosted embedding and generation services, and chat content is stored in PostgreSQL; a production deployment would add explicit consent, retention and deletion policies.

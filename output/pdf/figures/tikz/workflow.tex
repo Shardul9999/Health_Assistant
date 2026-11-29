@@ -1,0 +1,31 @@
+% Request workflow: six stages with deterministic early exits.
+\begin{tikzpicture}[dg, x=1cm, y=1cm]
+  \fill[dgPanel, rounded corners=6pt] (-0.3,0.95) rectangle (14.7,-11.0);
+  \draw[dgNavy!30, rounded corners=6pt] (-0.3,0.95) rectangle (14.7,-11.0);
+  \node[font=\sffamily\Large\bfseries, text=dgNavy] at (7.2,0.4) {REQUEST PROCESSING WORKFLOW};
+
+  \newcommand{\stage}[4]{% #1 index, #2 y, #3 title, #4 description
+    \node[stagehead, minimum width=10cm, anchor=north west] (h#1) at (0,#2) {STAGE #1: #3};
+    \node[stagebody, minimum width=10cm, text width=9.8cm, anchor=north west] (b#1) at (h#1.south west) {#4};
+  }
+  \newcommand{\exitbox}[4]{% #1 name, #2 stage index, #3 colour, #4 text
+    \node[draw=#3, line width=0.9pt, fill=#3!8, rounded corners=3pt, text width=3.35cm,
+          align=center, font=\sffamily\scriptsize, minimum height=1.2cm, anchor=west, softshadow]
+          (#1) at ($(h#2.south east)+(0.75,0)$) {#4};
+    \draw[-{Stealth[length=2.4mm]}, draw=#3, line width=0.9pt] (h#2.south east) -- (#1.west);
+  }
+
+  \stage{1}{-0.1}{AUTHENTICATION}{Verify the Clerk JWT (RS256) and identify the user}
+  \stage{2}{-1.95}{RATE LIMITING}{Redis sliding window: 10 requests per 60 seconds per user}
+  \stage{3}{-3.8}{RED-FLAG SCAN}{Regex scan across 9 emergency categories, before any model call}
+  \stage{4}{-5.65}{VECTOR RETRIEVAL}{Gemini query embedding, pgvector top-5, similarity $\geq$ 0.65}
+  \stage{5}{-7.5}{GROUNDED GENERATION}{Groq gpt-oss-120b with Gemini fallback; inline [Title] citations}
+  \stage{6}{-9.35}{STREAM AND RECORD}{Stream answer and sources; store chunk IDs, provider and latency}
+
+  \foreach \i [evaluate=\i as \j using int(\i+1)] in {1,...,5}
+    \node[chevron] at ($(b\i.south)!0.5!(h\j.north)$) {};
+
+  \exitbox{x2}{2}{dgAmber}{\textbf{Over limit}\\429 event with retry countdown}
+  \exitbox{x3}{3}{dgRed}{\textbf{Emergency detected}\\Fixed escalation: 112, 108, Tele-MANAS 14416}
+  \exitbox{x4}{4}{dgAmber}{\textbf{No passage $\geq$ 0.65}\\Fixed refusal; the LLM is never called}
+\end{tikzpicture}

@@ -1,0 +1,43 @@
+% UML use case diagram.
+\begin{tikzpicture}[dg, x=1cm, y=1cm]
+  % system boundary
+  \draw[line width=1pt] (2.6,0.75) rectangle (12.0,-13.2);
+  \node[font=\sffamily\large] at (7.3,0.3) {Health Assistant};
+
+  % primary actors (left) and supporting actors (right)
+  \actor{user}{0.95,-5.2}{User}
+  \actor{op}{0.95,-11.9}{Operator}
+  \actor{clerk}{13.75,-0.65}{Clerk\\(identity)}
+  \actor{llm}{13.75,-3.55}{Model Services\\(Gemini, Groq)}
+
+  % user use cases
+  \node[usecase] (signin)  at (5.0,-0.95) {Sign In};
+  \node[usecase] (ask)     at (5.0,-3.1)  {Ask Health Question};
+  \node[usecase] (cite)    at (5.0,-4.75) {Inspect Source\\Citations};
+  \node[usecase] (stop)    at (5.0,-6.3)  {Stop Streaming\\Answer};
+  \node[usecase] (hist)    at (5.0,-7.85) {View Conversation\\History};
+  \node[usecase] (del)     at (5.0,-9.4)  {Delete\\Conversation};
+
+  % conditional outcomes of asking a question
+  \node[usecase] (esc)     at (9.95,-2.05) {Receive Emergency\\Escalation};
+  \node[usecase] (ref)     at (9.95,-4.15) {Receive No-Context\\Refusal};
+
+  % operator use cases
+  \node[usecase] (ingest)  at (5.0,-11.0) {Ingest Corpus\\Sources};
+  \node[usecase] (bench)   at (5.0,-12.4) {Run Tests and\\Benchmark};
+
+  % associations (UML uses plain lines)
+  \foreach \u in {signin,ask,cite,stop,hist,del}
+    \draw[assoc] ($(user)+(0.35,0.2)$) -- (\u.west);
+  \foreach \u in {ingest,bench}
+    \draw[assoc] ($(op)+(0.35,0.2)$) -- (\u.west);
+  \draw[assoc] ($(clerk)+(-0.35,0.2)$) -- (signin.east);
+  \draw[assoc] ($(llm)+(-0.35,0.2)$) -- (ask.east);
+  \draw[assoc] ($(llm)+(-0.35,0.2)$) -- (ingest.east);
+
+  % extend relationships point from the extension to the base use case
+  \draw[extendarrow] (esc.west) -- node[sloped, above=0pt, font=\sffamily\scriptsize]
+       {\guillemotleft extend\guillemotright} (ask.north east);
+  \draw[extendarrow] (ref.west) -- node[sloped, below=0pt, font=\sffamily\scriptsize]
+       {\guillemotleft extend\guillemotright} (ask.south east);
+\end{tikzpicture}

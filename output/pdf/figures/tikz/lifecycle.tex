@@ -1,0 +1,24 @@
+% Development lifecycle of the project (nine stages).
+\begin{tikzpicture}[dg, x=1cm, y=1cm]
+  \fill[dgPanel, rounded corners=6pt] (-0.5,0.95) rectangle (13.5,-15.15);
+  \draw[dgNavy!30, rounded corners=6pt] (-0.5,0.95) rectangle (13.5,-15.15);
+  \node[font=\sffamily\Large\bfseries, text=dgNavy] at (6.5,0.4) {PROJECT DEVELOPMENT LIFECYCLE};
+
+  \newcommand{\lstage}[3]{% #1 index, #2 title, #3 description
+    \pgfmathsetmacro{\y}{-0.1-(#1-1)*1.68}
+    \node[stagehead, minimum width=13cm, anchor=north west] (h#1) at (0,\y) {STAGE #1: #2};
+    \node[stagebody, minimum width=13cm, text width=12.8cm, anchor=north west] (b#1) at (h#1.south west) {#3};
+  }
+  \lstage{1}{REQUIREMENT ANALYSIS}{Define the problem: no unsourced answers and deterministic emergency escalation}
+  \lstage{2}{CORPUS SELECTION AND LICENSING}{Select 50 WHO, NHS, CDC and NIH documents and record their licence terms}
+  \lstage{3}{SYSTEM AND DATABASE DESIGN}{Design the four-step pipeline, API contract, four tables and the HNSW index}
+  \lstage{4}{INFRASTRUCTURE AND AUTHENTICATION}{Set up PostgreSQL, Redis, FastAPI, Alembic migrations and Clerk JWT checks}
+  \lstage{5}{INGESTION AND RETRIEVAL}{Build extraction, chunking and embedding; implement pgvector retrieval}
+  \lstage{6}{SAFETY AND GENERATION}{Add the red-flag scanner, grounding prompt, provider fallback and SSE streaming}
+  \lstage{7}{FRONTEND DEVELOPMENT}{Build the chat interface, citations panel, emergency banner and session sidebar}
+  \lstage{8}{TESTING AND BENCHMARKING}{Write unit and integration tests; measure retrieval, citations and latency}
+  \lstage{9}{DEPLOYMENT AND REFINEMENT}{Configure Render and Vercel; refine ingestion, fallback and the responsive layout}
+
+  \foreach \i [evaluate=\i as \j using int(\i+1)] in {1,...,8}
+    \node[chevron] at ($(b\i.south)!0.5!(h\j.north)$) {};
+\end{tikzpicture}

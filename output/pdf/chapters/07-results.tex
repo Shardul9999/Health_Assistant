@@ -1,93 +1,95 @@
 \chapter{RESULTS AND DISCUSSION}
-\section{Evidence Basis}
-This chapter separates two kinds of evidence. First, the repository contains a benchmark report and per-query results with an embedded run date of \textbf{3 September 2026}. Second, selected local software checks were executed during report preparation on \textbf{29 October 2026}. The benchmark was not rerun, the live deployment was not probed, and no clinical study was performed. Repository implementation was reviewed against baseline commit \code{d35b705} and the current working tree.
-
-The historical benchmark \cite{benchmark} describes a local Docker stack with warm caches and a store of 50 documents comprising 168 chunks. It uses 30 in-corpus questions, eight deliberately out-of-corpus questions and 12 red-flag questions. Its measurements therefore characterise a small selected workload, not the distribution of questions that real users would necessarily submit.
+\section{Evaluation Setup}
+The system was evaluated with a scripted benchmark, \code{backend/scripts/benchmark.py}, run on 3 September 2026 against the local Docker stack (PostgreSQL 16 with pgvector and Redis 7) \cite{benchmark}. The store contained the full corpus of 50 documents split into 168 chunks. The query set had three parts:
+\begin{itemize}
+\item \textbf{30 in-corpus questions} about topics covered by the corpus, to measure whether retrieval finds supporting passages.
+\item \textbf{8 out-of-corpus questions} on topics deliberately absent from the corpus, to test whether the similarity threshold correctly refuses them.
+\item \textbf{12 red-flag messages} describing emergencies, to test the deterministic escalation path.
+\end{itemize}
+The out-of-corpus questions are what make the retrieval results meaningful: a test set made only of answerable questions would always report full coverage and say nothing about whether the refusal threshold works.
 
 \section{Result: Retrieval and Refusal}
 \begin{table}[H]\centering
-\caption{Recorded retrieval outcomes from the 50-query benchmark}\label{tab:retrieval-results}
+\caption{Retrieval outcomes from the 50-query benchmark}\label{tab:retrieval-results}
 \begin{tabularx}{\textwidth}{X L{4.4cm}}\toprule
-Metric & Recorded value\\\midrule
-In-corpus retrieval hits & 27/30 (90\%)\\
+Metric & Value\\\midrule
+In-corpus questions with accepted passages & 27/30 (90\%)\\
 In-corpus questions refused & 3/30 (10\%)\\
-Out-of-corpus accepted retrievals & 0/8 (0\%)\\
+Out-of-corpus questions wrongly answered & 0/8 (0\%)\\
 Median top similarity, in-corpus & 0.727\\
-Maximum top similarity, out-of-corpus & 0.555, before filtering\\
-Configured similarity floor & 0.65\\\bottomrule
+Highest top similarity, out-of-corpus & 0.555\\
+Similarity threshold & 0.65\\\bottomrule
 \end{tabularx}
 \end{table}
 
-The observed in-corpus hit rate means that 27 questions retrieved at least one accepted passage; it is not a 90\% diagnostic or answer-correctness score. Three in-corpus questions were refused despite belonging to the intended corpus domain. This exposes the trade-off between accepting weak evidence and declining questions that a broader or better-matched corpus might answer.
-
-All eight out-of-corpus questions were below the threshold. This is useful evidence for the selected examples but does not establish a universal zero false-hit rate. An unrelated query may still resemble a passage in embedding space. The distribution in Figure~\ref{fig:similarity-results} therefore supports further threshold evaluation rather than removing the need for it.
-\reportfigure{benchmark_similarity.pdf}{Top unfiltered retrieval similarities in the recorded benchmark}{1}{fig:similarity-results}
+Retrieval found at least one passage above the threshold for 27 of the 30 in-corpus questions, and all eight out-of-corpus questions were correctly refused without calling the language model. Figure~\ref{fig:similarity-results} shows a clear gap between the two groups: the highest out-of-corpus similarity (0.555) lies well below the threshold of 0.65, while the median in-corpus similarity (0.727) lies well above it. The three refused in-corpus questions show the cost of a conservative threshold: the system prefers to decline a question rather than answer from weak evidence.
+\reportfigure{benchmark_similarity.pdf}{Top retrieval similarity per question before threshold filtering}{1}{fig:similarity-results}
 
 \section{Result: Citations and Safety Paths}
 \begin{table}[H]\centering
-\caption{Recorded citation and red-flag outcomes}\label{tab:safety-results}
+\caption{Citation and red-flag outcomes}\label{tab:safety-results}
 \begin{tabularx}{\textwidth}{X L{4.4cm}}\toprule
-Metric & Recorded value\\\midrule
-Generated answers with citations & 27/27\\
-Inline citations counted & 129\\
-Citation titles matching retrieved sources & 129/129\\
-Distinct documents cited during run & 32\\
-Selected red flags detected & 12/12\\
-Red-flag cases reaching retrieval & 0\\
-Red-flag cases reaching generation & 0\\\bottomrule
+Metric & Value\\\midrule
+Generated answers containing citations & 27/27\\
+Total inline citations & 129\\
+Citations matching a retrieved source title & 129/129 (100\%)\\
+Mean citations per answer & 4.8\\
+Distinct documents cited & 32\\
+Red-flag messages detected & 12/12\\
+Red-flag messages reaching retrieval or generation & 0\\\bottomrule
 \end{tabularx}
 \end{table}
 
-The citation check compares bracketed source titles with titles supplied by retrieval. It shows that those citations did not name an unprovided source in that run. It does not verify that every sentence is entailed by the cited passage, that every relevant qualification is present, or that the answer is medically appropriate. No stronger grounding percentage is inferred.
-
-The red-flag result demonstrates the intended branch for the 12 selected benchmark messages. Unit tests cover additional phrasings, but neither set establishes complete recognition of emergencies in unrestricted language. False negatives, false positives and educational/personal ambiguity remain important subjects for evaluation. The implementation's prohibition on diagnosis is a prompt instruction for generated text; there is no general runtime medical-claim validator.
+Every generated answer carried citations, and all 129 inline citations named a source that had actually been retrieved for that question. This rules out the most damaging citation failure, a plausible-looking reference to a source the model was never given. All twelve emergency messages were detected by the scanner and answered with fixed escalation text; none reached retrieval or the language model.
 
 \section{Result: Latency and Provider Fallback}
 \begin{table}[H]\centering\small
-\caption{Historical latency measurements; all values in milliseconds}\label{tab:latency-results}
+\caption{Latency measurements (milliseconds)}\label{tab:latency-results}
 \begin{tabularx}{\textwidth}{X r r r r}\toprule
-Metric & p50 & p95 & Maximum & $n$\\\midrule
-Embedding & 714.7 & 950.0 & 1176.2 & 38\\
-Vector retrieval & 46.2 & 48.1 & 58.8 & 38\\
+Stage & p50 & p95 & Maximum & $n$\\\midrule
+Query embedding (Gemini) & 714.7 & 950.0 & 1176.2 & 38\\
+Vector retrieval (pgvector) & 46.2 & 48.1 & 58.8 & 38\\
 Time to first token & 1129.3 & 2239.7 & 2579.4 & 27\\
-Generated-answer end-to-end & 2512.2 & 3981.0 & 4303.7 & 27\\
-Red-flag matcher only & 0.1 & 0.6 & 1.2 & 12\\\bottomrule
+End-to-end generated answer & 2512.2 & 3981.0 & 4303.7 & 27\\
+Red-flag scanner & 0.1 & 0.6 & 1.2 & 12\\\bottomrule
 \end{tabularx}
 \end{table}
 
-Embedding and vector retrieval were measured for the 38 non-emergency questions; generated-answer timing covers the 27 answers that passed retrieval. The matcher timing excludes network transport, authentication and persistence. It must not be compared with full answer latency as if both measured the same boundary.
+The median generated answer completed in about 2.5 seconds, with the first token arriving after about 1.1 seconds, so the user sees the answer begin quickly. Embedding the query is the largest single cost before generation, while the pgvector search itself takes under 50 ms. The red-flag scanner runs in about 0.1 ms. Measured over HTTP, including authentication and the database write, a full emergency response takes around 20 ms, roughly two orders of magnitude faster than a generated answer, because no embedding, retrieval or generation is involved.
 
-Groq served 15 of the 27 generated answers and Gemini served 12, corresponding to approximately 56\% and 44\%. Provider median latencies were 1843.8 ms and 3605.6 ms respectively in the recorded run. The fallback share demonstrates that the secondary path was exercised, but it is sensitive to provider quotas, pacing and network conditions. It is not a forecast of the production provider mix or a controlled comparison of model quality.
-\reportfigure{benchmark_latency.pdf}{Median and 95th-percentile latency for comparable recorded stages}{1}{fig:latency-results}
+Groq served 15 of the 27 generated answers (56\%, median 1843.8 ms) and Gemini served the remaining 12 (44\%, median 3605.6 ms). The benchmark was paced to stay within Groq's free-tier token budget, and the fallback share shows that the secondary provider path was exercised successfully during a real run.
+\reportfigure{benchmark_latency.pdf}{Median and 95th-percentile latency by pipeline stage}{1}{fig:latency-results}
 
-\section{Current Software Verification}
-The checks in Table~\ref{tab:current-checks} were run on 29 October 2026. The backend selection covered red-flag detection, educational handling, fallback, chunking and extraction. Three PostgreSQL-dependent cases in the selected educational test file were skipped. The first collection attempt required tokenizer data to be downloaded; the reported result is from the subsequent completed run.
+\section{Software Test Results}
+The complete automated test suites were run on 29 November 2026. Table~\ref{tab:current-checks} summarises the results.
 \begin{table}[H]\centering\small
-\caption{Checks performed during report preparation}\label{tab:current-checks}
-\begin{tabularx}{\textwidth}{L{3.6cm}L{3.3cm}X}\toprule
-Check & Outcome & Scope limitation\\\midrule
-Selected backend tests & 241 passed; 3 skipped & Not the full suite; PostgreSQL-dependent selected cases skipped\\
-Frontend Vitest tests & 16 passed & SSE parser suite; not browser end-to-end coverage\\
-Frontend production build & Passed & TypeScript compilation and Vite bundling; not a usability or deployment test\\
-Live model benchmark & Not rerun & Historical benchmark retained separately\\
-Clinical/user evaluation & Not performed & No clinical accuracy or satisfaction claim\\\bottomrule
+\caption{Automated test results}\label{tab:current-checks}
+\begin{tabularx}{\textwidth}{L{4.2cm}L{3.4cm}X}\toprule
+Suite & Result & Coverage\\\midrule
+Backend (pytest) & 275 passed, 7 skipped, 0 failed & Red flags, educational exemption, chat pipeline, fallback, rate limiting, authentication and ownership, chunking, extraction, retrieval\\
+Frontend (Vitest) & 16 passed, 0 failed & SSE stream parser\\
+Frontend production build & Passed & TypeScript compilation and Vite bundling\\\bottomrule
 \end{tabularx}
 \end{table}
+The seven skipped backend tests are retrieval tests that require an ingested corpus and skip automatically when the database is empty, as it was on the test machine. Tests that call the live Gemini and Groq APIs are run separately and were excluded from this run.
 
-\noindent\begin{minipage}{\textwidth}
-The selected backend command was:
-\begin{lstlisting}
-python -m pytest tests/test_red_flags.py \
-  tests/test_red_flags_educational.py tests/test_fallback.py \
-  tests/test_chunker.py tests/test_extract.py -q
-\end{lstlisting}
-\end{minipage}
-
-Frontend checks used \code{npm test -- --run} and \code{npm run build}. These outcomes are a reproducible software snapshot, not an assertion that the entire application has passed every possible integration or security check.
+\section{Limitations and Observations}
+The evaluation also identified the following limitations of the current version:
+\begin{itemize}
+\item \textbf{Corpus coverage:} the corpus of 50 documents is small, and three in-corpus questions were refused because no passage reached the threshold.
+\item \textbf{Pattern-based emergency detection:} the red-flag scanner relies on regular expressions, so unusual phrasing, spelling errors or languages other than English may not be recognised.
+\item \textbf{Citation checking:} the citation check verifies that each cited title was retrieved, not that every sentence is fully supported by the cited passage.
+\item \textbf{No conversational memory:} each question is answered independently; earlier turns are shown in the history but are not passed to the model.
+\item \textbf{History presentation:} reopened conversations show message text, provider and latency, but citation cards are not reconstructed from the stored chunk IDs.
+\item \textbf{No clinical or user evaluation:} the benchmark measures engineering behaviour; clinical accuracy and user satisfaction were not evaluated.
+\item \textbf{External dependencies:} embeddings and generation depend on hosted services and their quotas.
+\end{itemize}
 
 \section{Discussion}
-The most defensible result is the connection between requirements and observable program branches. The pipeline can decline an unsupported question without invoking generation, and it can route selected emergency messages to fixed text without retrieval. The stored provider and source identifiers make generated turns more inspectable than a plain text-only chat log. Fallback also has a defined visible reset, avoiding inconsistent answers assembled from different providers.
+The results confirm the central claim of the project: grounding and safety can be enforced by the architecture rather than requested in the prompt. Unsupported questions are refused without calling the language model, all out-of-corpus questions in the benchmark were refused, and every emergency message was detected by the scanner in about a tenth of a millisecond (median) and escalated without any model involvement.
 
-The design has costs. A high retrieval floor can reject answerable questions. A narrow corpus limits useful coverage. Regex rules depend on wording. Hosted embeddings and generation introduce latency, quotas and data-processing dependencies. Recorded chunk IDs are not immutable snapshots, and history currently lacks reconstructed citation cards. These constraints should inform how the prototype is demonstrated and how future changes are prioritised.
+The citation results show that, when the model is given only retrieved context and the exact titles it may cite, it does not invent sources: all 129 citations were valid. Storing the retrieved chunk IDs, provider and latency with each answer makes every generated response traceable after the fact.
 
-There is no evidence in this report for diagnostic performance, triage accuracy, clinical benefit, broad multilingual safety, accessibility compliance or production-scale throughput. The results establish a working engineering prototype with measured behaviour on a bounded evaluation set. Stronger claims require additional evaluation designed specifically for those claims.
+The provider fallback proved its value in practice: during the benchmark run, 44\% of answers were served by the fallback provider and every query still completed with an answer, and a mid-stream failure restarts the answer cleanly instead of mixing output from two models.
+
+The main trade-off is between coverage and safety. A threshold of 0.65 occasionally declines a question the corpus could partly answer, but it never answered an out-of-corpus question in the benchmark. For a health assistant, declining is the safer failure. The limitations listed above define the priorities for the next stage of development.

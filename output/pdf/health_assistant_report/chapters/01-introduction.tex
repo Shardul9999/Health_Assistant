@@ -1,39 +1,89 @@
 \chapter{INTRODUCTION}
 \section{Problem Statement}
-Health information is widely available online, but availability does not guarantee relevance, clarity, or traceability. A person asking a short question may encounter lengthy reference pages, commercial content, or an answer whose origin is unclear. Conversational interfaces make information easier to request, but they can also make unsupported text appear authoritative. A health information assistant therefore needs an explicit boundary between material it can explain and questions for which it lacks adequate evidence.
+Health information is widely available online, but availability does not guarantee relevance, clarity or traceability. A person asking a short question about a symptom may encounter lengthy reference pages, commercial content, or an answer whose origin is unclear. Conversational AI makes information easier to request, but it can also make unsupported text appear authoritative: a large language model will usually produce a fluent answer even when it has no reliable source for it.
 
-The engineering problem addressed by this project is to provide readable explanations from a controlled reference collection while retaining the ability to refuse unsupported questions. A second requirement is to prevent selected emergency reports from entering the ordinary explanation pipeline. An emergency response must not depend on waiting for a model to reason about the message or on retrieving a suitable reference passage.
+In the health domain these weaknesses have direct consequences. An invented or unsourced claim can mislead a reader, and a person who describes an emergency such as chest pain or difficulty breathing should be directed to emergency services immediately, not given a generated explanation. A health information assistant therefore needs two guarantees that cannot be left to the model's judgement: it must refuse when it has no adequate evidence, and it must escalate recognised emergencies before any model is involved.
 
-The resulting system, named \textbf{Health Assistant}, implements a safety-gated retrieval-augmented generation pipeline. Although the project title uses the term ``symptom-checker'', the implemented scope is health information and fixed escalation, not symptom-based diagnosis. This distinction governs the interface, prompt design, tests, and interpretation of the results.
+This project, named \textbf{Health Assistant}, addresses this problem with a safety-gated retrieval-augmented generation (RAG) pipeline. Answers are generated only from passages retrieved from a vetted corpus of WHO, NHS, CDC and NIH documents, every answer cites its sources, and emergency messages are handled by a deterministic path that bypasses retrieval and generation entirely. Although the project title uses the term ``symptom-checker'', the system explains health information about symptoms and conditions; it does not diagnose, prescribe or perform triage.
 
 \section{Where It Can Be Used}
-The prototype is intended for educational demonstrations and for exploring how a bounded health reference assistant can be built. Within its corpus, it can explain published information on common conditions, risk factors, prevention topics, and symptom terminology. A user can inspect the associated sources and revisit the conversation later.
-
-The application is not designed for clinical decision-making, patient monitoring, prescriptions, individual risk scoring, or replacing a consultation. Its emergency messages use India-oriented contact information stored in the implementation. This geographic choice is part of the current prototype and would need deliberate review before deployment elsewhere. The application is not an emergency communication service and does not contact responders on a user's behalf.
+Health Assistant can be used wherever people need understandable, source-backed explanations of common health topics:
+\begin{itemize}
+\item \textbf{Health awareness and education:} explaining common conditions, symptoms, risk factors and prevention in plain language, with links to the original sources.
+\item \textbf{Public health information desks:} as a reference tool for answering frequently asked questions from a controlled, reviewed document collection.
+\item \textbf{Academic demonstration:} as a reference implementation of grounded and auditable AI for software engineering and AI ethics courses.
+\item \textbf{India-focused deployments:} the corpus includes conditions of particular relevance to India, such as dengue, malaria, tuberculosis, typhoid, snakebite and heat stroke, and emergency messages use Indian emergency numbers.
+\end{itemize}
+The application is not intended for clinical decision-making, patient monitoring or prescriptions, and it does not replace a consultation with a doctor. It is not an emergency service and does not contact responders on a user's behalf.
 
 \section{Some Previous Solutions}
-Static health websites provide editorially maintained reference material, but a reader must locate and interpret the relevant passage. General conversational models provide a flexible question-and-answer interface, but a response is not necessarily bound to an inspectable local source collection. Symptom-checker systems may also attempt diagnostic ranking or triage, which introduces a different evaluation burden from explaining reference material.
+\noindent\textbf{I. Health Information Websites (e.g. WHO, NHS, MedlinePlus)}
+\begin{itemize}
+\item Editorially reviewed and authoritative reference material.
+\item The reader must locate the relevant page and passage and interpret long documents unaided.
+\end{itemize}
 
-Health Assistant combines conversational access with a bounded corpus and an explicit refusal path. Its primary distinction is not a new language model. It is the orchestration of source retrieval, safety decisions, persistence, and user-visible evidence. Related research and the limits of these comparisons are discussed in Chapter 2.
+\noindent\textbf{II. Online Symptom Checkers (e.g. WebMD Symptom Checker, Ada Health)}
+\begin{itemize}
+\item Structured questionnaires that suggest possible conditions and urgency levels.
+\item Attempt diagnosis and triage, whose accuracy varies widely between tools and requires clinical validation \cite{wallace}.
+\end{itemize}
+
+\noindent\textbf{III. General-Purpose AI Chatbots (e.g. ChatGPT, Gemini)}
+\begin{itemize}
+\item Flexible, conversational and able to answer almost any question.
+\item Answers are not bound to an inspectable source collection, can contain fabricated statements, and emergency handling depends on the model's behaviour.
+\end{itemize}
+
+\noindent\textbf{IV. Web Search Engines}
+\begin{itemize}
+\item Fast access to a very large range of pages.
+\item Results mix authoritative, commercial and unverified content, and the user must judge reliability.
+\end{itemize}
+
+\noindent\textbf{V. Telemedicine Platforms (e.g. eSanjeevani, Practo)}
+\begin{itemize}
+\item Connect users with qualified doctors for real consultations.
+\item Depend on doctor availability and are not designed for instant, general health information.
+\end{itemize}
+
+\noindent\textbf{VI. Health Helplines (e.g. Tele-MANAS 14416, NHS 111)}
+\begin{itemize}
+\item Human-staffed services that can give personal advice and escalate emergencies \cite{telemanas}.
+\item Limited by staffing and operating capacity; suited to personal guidance rather than general explanations.
+\end{itemize}
+
+\noindent\textbf{VII. Basic Retrieval-Augmented Chatbots}
+\begin{itemize}
+\item Retrieve documents before generating, which improves factual grounding.
+\item Usually still call the model when the retrieved matches are weak, and do not separate emergencies from ordinary questions.
+\end{itemize}
 
 \section{Objectives}
-The project has the following objectives:
+The principal objective of the project is to build a health information assistant in which grounding and safety are properties of the architecture. In support of this objective, the work has the following goals:
 \begin{enumerate}
-\item Build a browser-based interface for authenticated health-information questions.
-\item Retrieve passages from documented sources and prevent generation when no passage meets the similarity floor.
-\item Route selected emergency reports to fixed escalation text before retrieval and model generation.
-\item Present source titles and metadata alongside generated responses.
-\item Maintain per-user session history and an audit trail for generated answers.
-\item Continue generation through a secondary provider when the primary experiences an eligible failure.
-\item Evaluate retrieval, citation-title matching, response latency, and selected safety paths using repeatable engineering checks.
+\item To build a browser-based interface for authenticated health-information questions.
+\item To retrieve passages from a vetted corpus and prevent generation when no passage meets the similarity threshold.
+\item To route recognised emergency messages to fixed escalation text before retrieval and model generation.
+\item To present source titles and metadata alongside every generated answer.
+\item To maintain per-user session history and an audit trail for every generated answer.
+\item To continue generation through a secondary provider when the primary provider fails.
+\item To evaluate retrieval, citation validity, latency and the safety paths with a repeatable benchmark.
 \end{enumerate}
 
 \section{Why It Is Required}
-The project examines how safety requirements can affect control flow rather than remain only natural-language instructions. A prompt saying ``use sources'' is insufficient when a model is still called with no sources. In this implementation, an empty retrieval result takes a fixed-response branch and the model invocation is skipped. Similarly, an emergency match returns fixed escalation text instead of asking a model to decide what to do.
+Health Assistant is required because conventional chatbots and search tools cannot guarantee that health answers are sourced or that emergencies are escalated. The key reasons are:
+\begin{itemize}
+\item \textbf{No Unsourced Answers:} if no reference passage clears the similarity threshold, the language model is never called and a fixed refusal is returned.
+\item \textbf{Deterministic Emergency Escalation:} messages describing emergencies in nine categories receive fixed escalation text with Indian emergency numbers, typically in under a millisecond, without retrieval or model inference.
+\item \textbf{Traceable Answers:} every answer cites the exact titles of the source documents, and the retrieved passages, provider and latency are stored for auditing.
+\item \textbf{Trusted Sources:} the corpus is limited to 50 documents from WHO, NHS, CDC and NIH, with licensing reviewed for each source.
+\item \textbf{Reliability:} automatic fallback from the primary to a secondary language-model provider keeps the service answering during provider failures.
+\item \textbf{Fair Use:} per-user rate limiting protects the service and the external model quotas.
+\item \textbf{Social Relevance:} the project supports UN Sustainable Development Goal 3, Good Health and Well-being, by improving access to understandable and trustworthy health information.
+\end{itemize}
 
-These structural decisions support an academic investigation into accountable AI software. They also create observable failure modes: the system can refuse, report temporary unavailability, or disclose that a source was retrieved. The intended connection to UN Sustainable Development Goal 3 is support for understandable health information. No measured improvement in population health, patient outcomes, or access to care is claimed.
+\section{Overview}
+Health Assistant is implemented as a full-stack web application. The frontend is a React and TypeScript single-page application with a chat window, session history, source citations and a standing medical disclaimer. The backend is a FastAPI service that authenticates users through Clerk, applies the safety pipeline, retrieves passages from PostgreSQL with pgvector, and streams generated answers to the browser using Server-Sent Events.
 
-\section{Scope and Overview}
-The implemented scope comprises a single web application, one API service, a shared relational/vector database, a Redis rate limiter, and hosted identity and model services. Conversation records are scoped to individual users. This is not an organisational multi-tenant platform.
-
-The project deliberately excludes multi-agent orchestration, cross-encoder re-ranking, a mobile application, and cross-session model memory. Even within a session, the current generation prompt uses only the current question and retrieved passages; stored history is displayed but is not passed to the model. The subsequent chapters describe the research basis, implementation approach, system design, testing evidence, future work, and conclusions from this current state.
+Every message passes through four steps in strict order: rate limiting, red-flag scanning, vector retrieval and language-model generation. Groq (\code{openai/gpt-oss-120b}) is the primary generation provider and Gemini (\code{gemini-2.5-flash}) is the fallback. Conversations are stored per user, and each assistant message records the passages it was based on. Multi-agent orchestration, re-ranking, a mobile application and cross-session memory are outside the scope of this project. The following chapters describe the literature survey, the approach, the system design, the implementation and testing, future scope, results, and conclusions.

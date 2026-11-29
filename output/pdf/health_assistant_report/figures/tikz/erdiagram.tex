@@ -1,0 +1,62 @@
+% Entity-relationship diagram of the four PostgreSQL tables and the external Clerk user.
+\begin{tikzpicture}[dg, x=1cm, y=1cm]
+  % grouping panels
+  \fill[erpanel] (0,0.25) rectangle (4.6,-8.75);
+  \fill[erpanel] (6.0,0.25) rectangle (10.6,-8.75);
+  \fill[erpanel] (11.2,0.25) rectangle (14.75,-3.6);
+  \node[erpaneltitle, anchor=north west] at (0.15,0.15) {Reference Corpus};
+  \node[erpaneltitle, anchor=north west] at (6.15,0.15) {Conversations};
+  \node[erpaneltitle, anchor=north west] at (11.35,0.15) {External Identity};
+
+  \erentity[3.6cm]{doc}{2.3,-1.3}{Document}{%
+    \textbf{PK:} id (UUID)\\ title\\ source\_url\\ source\_org\\ license\\
+    content\_hash (unique)\\ ingested\_at}
+  \erentity[3.6cm]{chunk}{2.3,-5.6}{Chunk}{%
+    \textbf{PK:} id (UUID)\\ \textbf{FK:} document\_id\\ content\\
+    embedding: vector(768)\\ chunk\_index\\ token\_count}
+
+  \erentity[3.6cm]{sess}{8.3,-1.3}{Session}{%
+    \textbf{PK:} id (UUID)\\ clerk\_user\_id\\ title\\ created\_at\\ deleted\_at (soft delete)}
+  \erentity[3.6cm]{msg}{8.3,-4.7}{Message}{%
+    \textbf{PK:} id (UUID)\\ \textbf{FK:} session\_id\\ role (user / assistant)\\ content\\
+    retrieved\_chunk\_ids: UUID[\,]\\ llm\_provider\\ latency\_ms\\ was\_red\_flag\\ created\_at}
+
+  \erentity[2.95cm]{clerk}{12.975,-1.3}{Clerk User}{%
+    sub (user ID)\\ managed by Clerk\\ not stored locally}
+
+  % Document 1 --< Chunk
+  \draw[erline] (doc.south) -- (chunk.north)
+    node[midway, right=3pt, font=\sffamily\scriptsize] {1 : N};
+  \pic[rotate=-90] at (doc.south) {one};
+  \pic[rotate=90] at (chunk.north) {many};
+
+  % Session 1 --< Message
+  \draw[erline] (sess.south) -- (msg.north)
+    node[midway, right=3pt, font=\sffamily\scriptsize] {1 : N};
+  \pic[rotate=-90] at (sess.south) {one};
+  \pic[rotate=90] at (msg.north) {many};
+
+  % Clerk user 1 --< Session (logical: clerk_user_id is a plain string)
+  \coordinate (cs) at ($(clerk.west)+(0,0)$);
+  \draw[erline, dashed] (cs) -- (cs -| sess.east)
+    node[midway, above=1pt, font=\sffamily\scriptsize] {owns};
+  \pic[rotate=180] at (cs) {one};
+  \pic at (cs -| sess.east) {many};
+
+  % Message >--< Chunk (logical: retrieved_chunk_ids array, no foreign key)
+  \coordinate (mc) at ($(msg.west)+(0,-0.2)$);
+  \draw[erline, dashed] (mc) -- (mc -| chunk.east)
+    node[midway, above=1pt, font=\sffamily\scriptsize, align=center] {retrieved\\chunks}
+    node[midway, below=1pt, font=\sffamily\scriptsize] {M : N};
+  \pic[rotate=180] at (mc) {many};
+  \pic at (mc -| chunk.east) {many};
+
+  % legend
+  \node[anchor=north west, font=\sffamily\scriptsize, align=left, text=black!75] at (11.25,-4.0)
+    {\textbf{Notation}\\[2pt]
+     \tikz[baseline=-0.5ex]{\draw[erline] (0,0)--(0.7,0);}\ foreign key\\[1pt]
+     \tikz[baseline=-0.5ex]{\draw[erline, dashed] (0,0)--(0.7,0);}\ logical reference\\
+     \phantom{\tikz{\draw (0,0)--(0.7,0);}}\ (no foreign key)\\[3pt]
+     \tikz[baseline=-0.5ex]{\draw[erline] (0,0)--(0.7,0); \pic[rotate=180] at (0.7,0) {one};}\ exactly one\\[3pt]
+     \tikz[baseline=-0.5ex]{\draw[erline] (0,0)--(0.7,0); \pic[rotate=180] at (0.7,0) {many};}\ one or many};
+\end{tikzpicture}

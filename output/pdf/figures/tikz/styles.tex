@@ -1,0 +1,94 @@
+% Shared colours and TikZ styles for the report diagrams.
+\usetikzlibrary{shapes.geometric,shapes.arrows,shadows,positioning,fit,backgrounds,calc,arrows.meta}
+
+\definecolor{dgNavy}{HTML}{1F3B57}
+\definecolor{dgLayer}{HTML}{4D6B8C}
+\definecolor{dgComp}{HTML}{5F7FA2}
+\definecolor{dgArrow}{HTML}{7E9BBA}
+\definecolor{dgBand}{HTML}{D8E1EB}
+\definecolor{dgFill}{HTML}{C9D6E3}
+\definecolor{dgPanel}{HTML}{EEF2F6}
+\definecolor{dgGrey}{HTML}{E8EBEE}
+\definecolor{dgHead}{HTML}{D3D8DE}
+\definecolor{dgRed}{HTML}{B03A3A}
+\definecolor{dgAmber}{HTML}{B7791F}
+
+\tikzset{
+  dg/.style={font=\sffamily, line join=round},
+  softshadow/.style={drop shadow={opacity=0.22, shadow xshift=0.7pt, shadow yshift=-0.9pt}},
+  % layered architecture
+  layer/.style={draw=dgNavy!85, line width=0.5pt, fill=dgLayer, rounded corners=4pt, softshadow},
+  layertitle/.style={text=white, font=\sffamily\bfseries\large},
+  comp/.style={draw=dgNavy!70, line width=0.4pt, fill=dgComp, rounded corners=3pt, text=white,
+    font=\sffamily\small, align=center, minimum height=1.15cm, softshadow},
+  updown/.style={double arrow, draw=dgNavy!80, fill=dgArrow, line width=0.4pt, rotate=90,
+    minimum height=0.95cm, minimum width=0.55cm, double arrow head extend=0.12cm, inner sep=0pt},
+  % stacked stage workflow
+  stagehead/.style={fill=dgLayer, draw=dgNavy!70, line width=0.4pt, text=white,
+    font=\sffamily\bfseries\small, minimum height=0.6cm, inner sep=2pt},
+  stagebody/.style={fill=dgBand, draw=dgNavy!40, line width=0.4pt, text=dgNavy!90!black,
+    font=\sffamily\footnotesize, minimum height=0.62cm, align=center, inner sep=2pt},
+  chevron/.style={single arrow, shape border rotate=270, fill=dgComp, draw=dgNavy!60,
+    line width=0.3pt, minimum height=0.42cm, minimum width=0.62cm,
+    single arrow head extend=0.14cm, inner sep=0pt},
+  % data flow diagram (Yourdon / Gane-Sarson style)
+  process/.style={circle, draw=dgNavy, line width=1.1pt, fill=dgFill, align=center,
+    font=\sffamily\bfseries\scriptsize, minimum size=2.05cm, inner sep=1pt},
+  entity/.style={draw=dgNavy, line width=1.1pt, fill=dgFill, align=center,
+    font=\sffamily\bfseries\scriptsize, minimum height=0.85cm, inner sep=4pt},
+  flow/.style={-{Stealth[length=2.4mm,width=1.8mm]}, draw=dgNavy, line width=0.8pt},
+  flowlabel/.style={font=\sffamily\scriptsize, fill=white, inner sep=1.2pt, align=center},
+  % ER diagram
+  erpanel/.style={fill=dgGrey, rounded corners=5pt, draw=none},
+  erpaneltitle/.style={font=\sffamily, text=black!80},
+  erline/.style={draw=black!80, line width=0.7pt},
+  % use case diagram
+  usecase/.style={ellipse, draw=black, line width=0.8pt, fill=white, align=center,
+    font=\sffamily\small, minimum width=3.3cm, minimum height=1.05cm, inner sep=1pt},
+  assoc/.style={draw=black, line width=0.7pt},
+  extendarrow/.style={draw=black, line width=0.6pt, dashed, -{Stealth[length=2.2mm,width=1.6mm,open]}},
+}
+
+% Gane-Sarson data store: a numbered cell and an open-ended label area.
+% Usage: \datastore{node name}{x,y}{D1}{LABEL}
+\newcommand{\datastore}[4]{%
+  \node[anchor=west, fill=dgFill, draw=dgNavy, line width=1.1pt, minimum height=0.8cm,
+        minimum width=0.75cm, font=\sffamily\bfseries\scriptsize] (#1-id) at (#2) {#3};
+  \node[anchor=west, minimum height=0.8cm, minimum width=2.45cm, align=center,
+        font=\sffamily\bfseries\scriptsize] (#1) at (#1-id.east) {#4};
+  \draw[dgNavy, line width=1.1pt] (#1-id.north east) -- (#1.north east)
+        (#1-id.south east) -- (#1.south east);
+}
+
+% UML stick-figure actor centred at the given point, name underneath.
+% Usage: \actor{node name}{x,y}{Name}
+\newcommand{\actor}[3]{%
+  \begin{scope}[shift={(#2)}, line width=0.8pt]
+    \draw (0,0.62) circle (0.17);
+    \draw (0,0.45) -- (0,-0.08);
+    \draw (-0.32,0.28) -- (0.32,0.28);
+    \draw (0,-0.08) -- (-0.26,-0.5) (0,-0.08) -- (0.26,-0.5);
+  \end{scope}
+  \node[font=\sffamily\small, align=center, anchor=north] (#1-label) at ($(#2)+(0,-0.55)$) {#3};
+  \coordinate (#1) at (#2);
+}
+
+% Entity box for the ER diagram: bold header and attribute rows.
+% Usage: \erentity[width]{node name}{x,y}{Header}{row \\ row \\ ...}  (x,y = top of the body)
+\newcommand{\erentity}[5][4.0cm]{%
+  \node[anchor=north, draw=black!75, line width=0.7pt, fill=white, rounded corners=2pt,
+        font=\sffamily\scriptsize, align=left, text width=#1, inner sep=3pt,
+        softshadow] (#2-body) at (#3) {#5};
+  \node[anchor=south, draw=black!75, line width=0.7pt, fill=dgHead, rounded corners=2pt,
+        font=\sffamily\bfseries\small, text width=#1, align=center, inner sep=3pt]
+        (#2-head) at (#2-body.north) {#4};
+  \node[fit=(#2-head)(#2-body), inner sep=0pt] (#2) {};
+}
+
+% Crow's-foot ends. "one" draws two bars, "many" draws a fork and one bar.
+% Place at the entity boundary with rotate so that local +x points away from the entity.
+\tikzset{
+  one/.pic={\draw[line width=0.7pt] (0.12,-0.13)--(0.12,0.13) (0.21,-0.13)--(0.21,0.13);},
+  many/.pic={\draw[line width=0.7pt] (0,0.15)--(0.26,0) (0,-0.15)--(0.26,0) (0,0)--(0.26,0)
+             (0.34,-0.13)--(0.34,0.13);},
+}
