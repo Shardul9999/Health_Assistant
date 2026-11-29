@@ -12,10 +12,14 @@ import SourceCitations from './SourceCitations'
 /**
  * Minimal inline formatting. The model is asked for plain prose with **bold**,
  * bullets, and [Source Title] citations - not full markdown - so a parser would
- * be more machinery than the output warrants.
+ * be more machinery than the output warrants. The model still italicises species
+ * names (*Aedes aegypti*), so single-asterisk emphasis is handled too; requiring
+ * non-space characters inside the asterisks keeps "2 * 3 * 4" from matching.
  */
+const INLINE = /(\*\*[^*]+\*\*|\*[^*\s](?:[^*]*[^*\s])?\*|\[[^\]]+\])/g
+
 function renderInline(text: string, keyPrefix: string): ReactNode[] {
-  return text.split(/(\*\*[^*]+\*\*|\[[^\]]+\])/g).map((part, i) => {
+  return text.split(INLINE).map((part, i) => {
     const key = `${keyPrefix}-${i}`
     if (part.startsWith('**') && part.endsWith('**')) {
       return (
@@ -23,6 +27,9 @@ function renderInline(text: string, keyPrefix: string): ReactNode[] {
           {part.slice(2, -2)}
         </strong>
       )
+    }
+    if (part.length > 2 && part.startsWith('*') && part.endsWith('*')) {
+      return <em key={key}>{part.slice(1, -1)}</em>
     }
     if (part.startsWith('[') && part.endsWith(']')) {
       return (
