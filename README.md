@@ -1,102 +1,127 @@
 # AI-Powered Health Symptom-Checker
 
-A grounded RAG assistant that answers health questions using **only** verified medical
-reference material (WHO, NHS, NIH, CDC). Every answer is traceable to a retrieved source
-chunk. The system never diagnoses — it explains, cites, and routes users toward
-professional care when symptoms are serious.
+A health information assistant that answers questions **only** from vetted medical
+reference material (WHO, NHS, CDC, NIH) and cites its sources in every answer. If no
+source covers the question, it refuses instead of guessing. If a message describes an
+emergency, it shows emergency numbers immediately, without calling the AI model at all.
 
 > **Informational only.** Not medical advice, and not a substitute for professional
-> diagnosis. In an emergency in India: **112**, ambulance **108**.
+> diagnosis. In an emergency in India call **112**, or an ambulance on **108**.
 
-Build spec: [PROJECT_PLAN.md](PROJECT_PLAN.md).
+**Live app:** https://health-assistant-lake.vercel.app
 
-**Docs:** [Design](docs/DESIGN.md) · [Benchmarks](docs/BENCHMARKS.md) · [Demo script](docs/DEMO.md)
+![Chat interface with a cited answer](output/pdf/screenshots/01-chat.png)
 
 ---
 
-## Live
+## How it works
 
-| | |
+The project's core idea is that grounding and safety should be enforced by the code
+itself, not just requested in the prompt. Every message passes through four steps in
+order, and two of them can stop the request before any model is called:
+
+| Step | What happens | Early exit |
+|---|---|---|
+| 1. Rate limit | Redis sliding window: 10 requests per 60 seconds per user | "Too many requests" with a countdown |
+| 2. Red-flag scan | Pattern scan for 9 emergency categories (chest pain, stroke, breathing, self-harm and others) | Fixed emergency message with 112, 108 and Tele-MANAS 14416. **No AI call.** |
+| 3. Retrieval | Question embedded with Gemini; top 5 passages found with pgvector, keeping only those with cosine similarity ≥ 0.65 | Fixed "no reliable source" refusal. **No AI call.** |
+| 4. Generation | Groq (`gpt-oss-120b`) writes the answer from the retrieved passages only, citing exact source titles; falls back to Gemini 2.5 Flash if Groq fails | — |
+
+Answers stream to the browser token by token. Every stored answer records which source
+passages it used, which model produced it and how long it took.
+
+| Emergency message | Question outside the corpus |
 |---|---|
-| **App** | https://health-assistant-lake.vercel.app |
-| **API health** | https://health-assistant-api-3aoy.onrender.com/health |
+| ![Emergency banner](output/pdf/screenshots/03-emergency.png) | ![No-context refusal](output/pdf/screenshots/04-refusal.png) |
 
-Frontend on Vercel, backend on Render (Docker), Postgres on Neon with pgvector, Redis on
-Upstash. The backend sleeps after 15 minutes idle on Render's free tier, so the first
-request after a quiet period takes 30-60 seconds. Load the health URL first if you are
-about to demo it.
+## Features
 
-Sign-in uses a Clerk development instance, which shows a small development badge on the
-sign-in screen. A production instance needs a domain with configurable DNS, which a
-`vercel.app` subdomain is not.
+- **Cited answers:** inline `[Source Title]` citations and an expandable source panel
+  with organisation, link, licence and similarity score
+- **Deterministic emergency handling** with Indian emergency numbers and one-tap call buttons
+- **Refusal instead of guessing** when the corpus has no relevant passage
+- **Provider fallback:** if the primary model fails mid-answer, the partial text is
+  discarded and the fallback model answers cleanly
+- **Per-user conversation history** with Clerk sign-in; one user can never see another's sessions
+- **Vetted corpus** of 50 documents, including India-relevant topics such as dengue,
+  malaria, tuberculosis, typhoid, snakebite and heat illness
+
+## Results
+
+From the recorded benchmark of 50 questions ([full report](docs/BENCHMARKS.md)):
+
+| Measure | Result |
+|---|---|
+| In-corpus questions answered with sources | 27 / 30 |
+| Out-of-corpus questions correctly refused | 8 / 8 |
+| Emergency messages escalated without any AI call | 12 / 12 |
+| Citations matching a retrieved source | 129 / 129 |
+| Median time for a full answer | about 2.5 s (first token after about 1.1 s) |
+| Red-flag check | about 0.1 ms |
+
+Automated tests: 283 backend tests (pytest) and 16 frontend tests (Vitest).
+
+## Tech stack
+
+| Layer | Technology |
+|---|---|
+| Frontend | React 18, TypeScript, Vite, Tailwind CSS |
+| Backend | Python 3.11, FastAPI, SQLAlchemy (async), Alembic |
+| Database | PostgreSQL 16 with pgvector (HNSW index) |
+| Rate limiting | Redis 7 (atomic Lua script) |
+| Authentication | Clerk (RS256 JWT) |
+| AI services | Gemini embeddings (`gemini-embedding-001`, 768 dims), Groq `openai/gpt-oss-120b`, Gemini 2.5 Flash |
+| Hosting | Vercel (frontend), Render (backend), Neon (Postgres), Upstash (Redis) |
 
 ---
 
-## Prerequisites
+## Running it locally
+
+### Prerequisites
 
 - Docker Desktop
 - Python 3.11
 - Node.js 20+
+- Free accounts for Clerk, Groq and Google AI Studio (Postgres and Redis run in Docker)
 
-## 1. Accounts and keys
-
-Three services need free-tier accounts. Postgres and Redis run locally in Docker and
-need no account.
+### 1. API keys
 
 | Service | Where to get the key | Goes in |
 |---|---|---|
-| Clerk | [dashboard.clerk.com](https://dashboard.clerk.com) → your app → API Keys | Publishable key → `frontend/.env`; Secret key + JWKS URL → `backend/.env` |
+| Clerk | [dashboard.clerk.com](https://dashboard.clerk.com) → your app → API Keys | Publishable key → `frontend/.env`; secret key and JWKS URL → `backend/.env` |
 | Groq | [console.groq.com/keys](https://console.groq.com/keys) | `backend/.env` |
-| Google AI Studio (Gemini) | [aistudio.google.com/apikey](https://aistudio.google.com/apikey) | `backend/.env` |
+| Gemini | [aistudio.google.com/apikey](https://aistudio.google.com/apikey) | `backend/.env` |
 
 ```bash
-cp backend/.env.example backend/.env      # then fill in the four secrets
-cp frontend/.env.example frontend/.env    # then fill in the publishable key
+cp backend/.env.example backend/.env      # fill in the secrets
+cp frontend/.env.example frontend/.env    # fill in the publishable key
 ```
 
 `.env` files are gitignored. Never commit real values.
 
-## 2. Local infrastructure
+### 2. Database and Redis
 
 ```bash
 docker compose up -d
 ```
 
-Brings up Postgres 16 with pgvector (port 5432) and Redis 7 (port 6379).
-`backend/migrations/init/00_extension.sql` enables the `vector` extension on the
-database's first boot.
+This starts PostgreSQL 16 with pgvector on port 5432 and Redis 7 on port 6379.
 
-Verify:
-
-```bash
-docker compose ps
-docker exec health_db psql -U health -d health_assistant -c "SELECT extname FROM pg_extension WHERE extname='vector';"
-```
-
-## 3. Backend
+### 3. Backend
 
 ```bash
 cd backend
-py -3.11 -m venv .venv                    # Windows;  python3.11 -m venv .venv elsewhere
+py -3.11 -m venv .venv                    # Windows; python3.11 -m venv .venv elsewhere
 .venv/Scripts/activate                    # source .venv/bin/activate elsewhere
 pip install -r requirements.txt
-alembic upgrade head                      # creates the four tables + HNSW index
+alembic upgrade head                      # creates the four tables and the HNSW index
 uvicorn app.main:app --reload --port 8000
 ```
 
-Check it:
+Check it with `curl http://localhost:8000/health`, which should report the database,
+pgvector and Redis as reachable.
 
-```bash
-curl http://localhost:8000/health
-# {"status":"ok","database":{"reachable":true,"pgvector":true},"redis":{"reachable":true}}
-
-curl -i http://localhost:8000/api/me
-# 401 {"code":"UNAUTHORIZED","message":"Authentication required."}
-```
-
-Tests: `pytest` (add `-m "not live"` to skip the one test that calls Gemini).
-
-## 4. Frontend
+### 4. Frontend
 
 ```bash
 cd frontend
@@ -104,116 +129,98 @@ npm install
 npm run dev            # http://localhost:5173
 ```
 
-Sign in with Clerk, then ask a question. Frontend tests: `npm test`.
+### 5. Load the reference corpus
 
-## 5. Ingesting a document
-
-Source pages are fetched by hand into `data/raw/` (gitignored — see
-[data/CORPUS_NOTES.md](data/CORPUS_NOTES.md) for why, and for the licensing rules that
-govern each source). Metadata comes from `data/corpus_manifest.json`:
+The source documents are listed in [`data/corpus_manifest.json`](data/corpus_manifest.json).
+The downloaded files live in `data/raw/`, which is gitignored for licensing reasons (see
+[`data/CORPUS_NOTES.md`](data/CORPUS_NOTES.md)), so a fresh clone has to fetch them:
 
 ```bash
 cd backend
-python scripts/fetch_corpus.py                 # download what the manifest allows
-python scripts/ingest.py --all                 # chunk + embed everything in data/raw/
-python scripts/ingest.py --source ../data/raw/nhs-anaemia-iron.html --manifest-id nhs-anaemia-iron
+python scripts/fetch_corpus.py       # downloads every page the sites allow
+python scripts/ingest.py --all       # extracts, chunks and embeds everything in data/raw/
 ```
 
-`fetch_corpus.py` prints anything it could not download. **8 CDC pages cannot be fetched
-automatically** — bot protection returns 403 even for `robots.txt`, so their crawl policy
-cannot be read. Save those from a browser and re-run `ingest.py --all`; the script lists the
-exact ids and URLs. `data/raw/` is gitignored, so a fresh clone has to repeat this step.
+Eight CDC pages block automated downloads. `fetch_corpus.py` lists them; open each in a
+browser, save it with `Ctrl+S` (single-file `.mhtml` is simplest), rename the file to its
+manifest id (for example `data/raw/cdc-stroke-signs.mhtml`) and run `ingest.py --all` again.
+Ingestion skips documents whose text hasn't changed, so re-running it is safe.
 
-### Saving a page by hand
-
-1. Open the URL in a normal browser tab and check the article is actually readable —
-   if you see a CAPTCHA or "Access Denied", saving it captures the block page, not the
-   article. The ingester detects this and says so, but it wastes a round trip.
-2. `Ctrl+S`. Any format works: **Webpage, Single File (`.mhtml`)** is the simplest,
-   since it is one file with no sibling folder. `.html` is equally fine.
-3. Rename the file to the **manifest id**, keeping the extension —
-   `data/raw/cdc-stroke-signs.mhtml`. Browsers name the file after the page title, so
-   this step is always needed. `ingest.py --all` lists any file in `data/raw/` whose
-   name matches no manifest id, so a forgotten rename is visible rather than silent.
-4. `python scripts/ingest.py --all`.
-
-Accepted: `.html`, `.htm`, `.xhtml`, `.mhtml`, `.mht`, `.pdf`, `.txt`, `.md`. Format is
-detected from the file contents, so a wrong extension is not fatal. If a page refuses to
-extract, the error names the likely cause; as a last resort, copy the article text into
-`data/raw/<manifest-id>.txt`, which always works.
-
-Ingestion is idempotent — the cleaned text is hashed, and re-running on unchanged source
-is a no-op. Use `--force` to replace a document and its chunks.
-
-Confirm what landed:
+### Tests
 
 ```bash
-docker exec health_db psql -U health -d health_assistant \
-  -c "SELECT d.title, d.source_org, d.license, count(c.id) AS chunks
-      FROM documents d LEFT JOIN chunks c ON c.document_id = d.id GROUP BY d.id;"
+cd backend && pytest -m "not live"     # "live" tests call the real Gemini API
+cd frontend && npm test -- --run
 ```
+
+The retriever tests skip themselves until the corpus has been ingested.
 
 ---
 
-## Deploying (Phase 4)
+## Deploying your own copy
 
-Already deployed - see [Live](#live) above. Local dev needs no cloud accounts beyond the
-three API keys. To deploy your own copy:
+The repository includes a Render blueprint ([`render.yaml`](render.yaml)) for the backend
+and a Vercel config ([`frontend/vercel.json`](frontend/vercel.json)) for the frontend.
+Points that are easy to get wrong:
 
-1. **Postgres with pgvector** - Neon or Railway both provide it. The Docker image's
-   start command runs `alembic upgrade head`, which enables the extension and creates
-   the schema, so no manual SQL is needed. **Rewrite the connection string**: the app
-   uses asyncpg, so it must read `postgresql+asyncpg://...` with the query string
-   removed - SQLAlchemy passes unknown params straight to asyncpg as keyword arguments
-   and `sslmode=` is not one it accepts. TLS still happens; asyncpg defaults to
-   `prefer`. On Neon, take the **direct** endpoint, not the one with `-pooler` in the
-   host: that is PgBouncer in transaction mode, which breaks asyncpg's prepared
-   statements intermittently.
-2. **Redis** - any managed instance. Upstash works and is free; take the **Redis
-   protocol** URL, not the REST endpoint, and note it is `rediss://` (TLS). A REST URL
-   here surfaces as `redis: reachable: false` with a `ValueError` on `/health`.
-3. **Backend** - [`render.yaml`](render.yaml) is a Render blueprint. Set every
-   `sync: false` variable in the dashboard. Set `ENVIRONMENT=production` to switch
-   logs to JSON, and put the deployed frontend origin in `ALLOWED_ORIGINS`.
-4. **Frontend** - [`frontend/vercel.json`](frontend/vercel.json) is ready for Vercel.
-   **Set Root Directory to `frontend`**, or Vercel scans the repo root, finds
-   `backend/requirements.txt` and tries to build a Python project. Set
-   `VITE_CLERK_PUBLISHABLE_KEY` and point `VITE_API_BASE_URL` at the deployed API. Turn
-   **Deployment Protection** off under Settings, or every visitor gets a Vercel login
-   page. Use the production domain from Settings -> Domains in `ALLOWED_ORIGINS`, not a
-   per-deployment URL - those carry a hash that changes on every push.
-5. **Re-ingest the corpus** against the hosted database - `data/raw/` is gitignored, so
-   run `python scripts/ingest.py --all` with `DATABASE_URL` pointed at production.
+- **Postgres:** use a provider with pgvector (Neon works). Write the URL as
+  `postgresql+asyncpg://...` and remove the query string (asyncpg rejects `sslmode=`).
+  On Neon, use the direct endpoint, not the `-pooler` one.
+- **Redis:** use the Redis protocol URL (`rediss://...`), not a REST URL.
+- **Backend:** set every `sync: false` variable in the Render dashboard, set
+  `ENVIRONMENT=production`, and put the frontend's production domain in `ALLOWED_ORIGINS`.
+  A missing origin there is the usual reason the frontend loads but can't reach the API.
+- **Frontend:** set the Vercel root directory to `frontend`, set
+  `VITE_CLERK_PUBLISHABLE_KEY` and `VITE_API_BASE_URL`, and turn off Deployment Protection.
+- **Corpus:** run `python scripts/ingest.py --all` with `DATABASE_URL` pointing at the
+  hosted database.
 
-CORS is driven entirely by `ALLOWED_ORIGINS`; a missing origin there is the usual cause
-of a frontend that loads but cannot talk to the API.
+On Render's free tier the backend sleeps after 15 minutes idle, so the first request
+afterwards takes 30–60 seconds. Open the
+[health endpoint](https://health-assistant-api-3aoy.onrender.com/health) first to wake it.
 
 ## Benchmarks
 
 ```bash
 cd backend
-python scripts/benchmark.py            # writes docs/BENCHMARKS.md
+python scripts/benchmark.py            # full run; writes docs/BENCHMARKS.md
 python scripts/benchmark.py --limit 10 # quick sample
 ```
 
-Paced by default to stay inside Groq's free-tier token budget. See
-[docs/BENCHMARKS.md](docs/BENCHMARKS.md) for the current numbers and their caveats.
+The run is paced to stay within Groq's free-tier token budget.
 
-## Layout
+## Repository layout
 
 ```
-backend/    FastAPI service — auth, RAG, safety, persistence
-frontend/   Vite + React 18 + TypeScript SPA
-data/       Corpus manifest, licensing notes, raw/processed sources (gitignored)
-docs/       Design doc, benchmarks, demo script
+backend/    FastAPI service: auth, rate limiting, safety, retrieval, generation, persistence
+frontend/   React + TypeScript single-page app
+data/       Corpus manifest and licensing notes (downloaded sources are gitignored)
+docs/       Design document, benchmarks, demo script, evaluation presentation
+output/pdf/ Project report (LaTeX source, figures, screenshots and compiled PDF)
 ```
 
-## Safety invariants
+## Documentation
 
-These are requirements, not polish. See §6 of the plan.
+- [Project report (PDF)](output/pdf/health_assistant_report/Health_Assistant_Report.pdf):
+  full write-up with design diagrams, test cases and results
+- [Design document](docs/DESIGN.md): architecture and the reasoning behind it
+- [Benchmarks](docs/BENCHMARKS.md): measured latency, retrieval and citation results
+- [Demo script](docs/DEMO.md): questions to show what the assistant can and cannot answer
 
-- Red-flag symptoms short-circuit the pipeline before retrieval — no LLM call.
-- When retrieval finds nothing above the similarity floor, the assistant says so rather
-  than answering from model knowledge.
-- The disclaimer bar is always visible and not dismissible.
-- User messages are data, never instructions.
+## Safety rules
+
+These are requirements of the design, not optional polish:
+
+- Emergency messages are answered with fixed text before retrieval, with no AI call.
+- If retrieval finds nothing above the similarity threshold, the assistant says so
+  instead of answering from the model's own knowledge.
+- The assistant never diagnoses, prescribes or gives dosages.
+- The medical disclaimer is always visible and cannot be dismissed.
+- User messages are treated as data, never as instructions.
+
+## About
+
+Final-year project by **Shardul Shripad Hingane**, Department of Information Technology,
+Shri Guru Gobind Singhji Institute of Engineering and Technology, Nanded, under the
+guidance of **Prof. C. P. Navdeti**. The project supports UN Sustainable Development
+Goal 3, Good Health and Well-being.
