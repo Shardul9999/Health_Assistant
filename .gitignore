@@ -39,3 +39,13 @@ output/pdf/main.*
 
 # Symlink stubs created by rclone when the repo was copied to Windows
 *.rclonelink
+
+# AI assistant notes and tooling (kept locally, not published)
+AGENTS.md
+GEMINI.md
+.agents/
+docs/PROJECT_STATE.md
+docs/KNOWLEDGE_GRAPH.md
+backend/scripts/antigravity_control.py
+backend/scripts/agent_monitor.py
+STUDY_GUIDE*.html
